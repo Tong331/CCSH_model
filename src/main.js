@@ -77,6 +77,8 @@ const drawCampus=campusScene.draw
 const mode=document.querySelector('#mode'),map=document.querySelector('#map').getContext('2d')
 let lookout=0,x=gate,z=77,yaw=0,pitch=.27,topView=false,keys={}
 let heldPhoto=null,portal=null,portalTarget=null,portalExit=null
+let jumpTime=-1
+const jumpDuration=.62,jumpHeight=1.05
 const overhead=new T.OrthographicCamera(-1,1,1,-1,.1,500)
 const portalCamera=new T.PerspectiveCamera(55,512/768,.06,600)
 const labels=document.querySelector('#names')
@@ -98,13 +100,17 @@ document.querySelectorAll('footer button:not(#mode)').forEach((b,i)=>b.onclick=(
 })
 onkeydown=e=>{
  if(e.target===picker)return
+ if(e.code==='Space'){
+  e.preventDefault()
+  if(!e.repeat&&!topView&&!lookout&&jumpTime<0)jumpTime=0
+ }
  keys[e.code]=true
  if(e.code==='KeyM'&&!e.repeat)toggle()
  if(e.code==='KeyF'&&!e.repeat)capturePhoto()
  if(e.code==='KeyE'&&!e.repeat)placePhoto()
 }
 onkeyup=e=>keys[e.code]=false
-onblur=()=>{keys={}}
+onblur=()=>{keys={};jumpTime=-1}
 const input=controls(r.domElement,()=>({active:topView,tilted}),(dx,dy)=>{
  yaw-=dx*.005/cam.zoom
  pitch=T.MathUtils.clamp(pitch-dy*.005/cam.zoom,-1.3,1.3)
@@ -169,12 +175,14 @@ function walkHeight(){return walker.height(deck,active,x,z)}
 let last=performance.now(),previousFrame
 function frame(now){
  const dt=Math.max(0,Math.min(.075,(now-last)/1000));last=now
+ if(jumpTime>=0){jumpTime+=dt;if(jumpTime>=jumpDuration)jumpTime=-1}
+ const jumpOffset=jumpTime<0?0:Math.sin(Math.PI*jumpTime/jumpDuration)*jumpHeight
  const f=nav.forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown)),s=nav.right+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
  const speed=dt*(keys.ShiftLeft||keys.ShiftRight?10:4.8)/Math.max(1,Math.hypot(f,s))
  const dx=speed*(s*Math.cos(yaw)-f*Math.sin(yaw)),dz=speed*(-f*Math.cos(yaw)-s*Math.sin(yaw))
  shutter.update(deck,x,z,topView||lookout)
- const state=[shutter.closed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z].join(',')
- if((topView||(!f&&!s))&&state===previousFrame){requestAnimationFrame(frame);return}
+ const state=[shutter.closed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z,jumpTime].join(',')
+ if((topView||(!f&&!s&&jumpTime<0))&&state===previousFrame){requestAnimationFrame(frame);return}
  previousFrame=state
  if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
  for(let i=0;i<steps;i++)for(const [u,v] of [[x+dx/steps,z],[x,z+dz/steps]]){
@@ -183,13 +191,13 @@ function frame(now){
    new T.Vector3(x,0,z).applyMatrix4(inverse).z>.22&&new T.Vector3(u,0,v).applyMatrix4(inverse).z<=.22
   if(crossed){
    x=portalExit.position.x;z=portalExit.position.z;deck=portalExit.deck;active=portalExit.active
-   yaw=portalExit.yaw;pitch=portalExit.pitch;lookout=0;previousFrame=undefined
+   yaw=portalExit.yaw;pitch=portalExit.pitch;lookout=0;jumpTime=-1;previousFrame=undefined
   }
   else move(u,v)
  }
  if(f||s)lookout=0
  const lean=lookout?0:railLean(deck,x,z,yaw,pitch)
- cam.position.set(x-(lookout?0:galleryLean(deck,x,z,yaw,pitch)),lookout||1.65+walkHeight(),z-lean)
+ cam.position.set(x-(lookout?0:galleryLean(deck,x,z,yaw,pitch)),lookout||1.65+walkHeight()+jumpOffset,z-lean)
  cam.rotation.set(pitch,yaw,0,'YXZ')
  }
  else{
