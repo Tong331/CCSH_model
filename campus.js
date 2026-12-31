@@ -4257,18 +4257,24 @@ void main() {
     vec3 brick=diffuseColor.rgb*(.68+tone*.42+grain*.13);
     diffuseColor.rgb=mix(vec3(.12,.098,.068),brick,sides.x*sides.y)*(.74+.26*edge);
    `}
-  `)},t}var a0,wd,Td,kl,G2=Me(()=>{Qe();a0=-30.7,wd=-34.85,Td=14260857,kl=12829625});function Wl(e){let t=document.createElement("canvas");return t.width=t.height=e,t.getContext("2d")}function Ed(e){let t=new We(e.canvas);return t.wrapS=t.wrapT=_i,t.anisotropy=4,t}function S5(e,t){e.background=new Je(9750765),e.fog=new il(14740210,.0025),e.add(new vl(14543615,15326925,1.58));let n=new Tl(16774623,2.24);n.position.set(51,112,72),e.add(n),t.shadowMap.enabled=!0,t.shadowMap.type=Pa,n.castShadow=!0;let i=n.shadow;Object.assign(i.camera,{left:-118,right:118,top:106,bottom:-106,near:2,far:285}),i.camera.updateProjectionMatrix();let o=innerWidth<720?2048:Math.min(4096,t.capabilities.maxTextureSize);i.mapSize.set(o,o),i.bias=-13e-5,i.normalBias=.042,i.radius=1.7;let s=new Lt(new Mi(420,32,16),new So({side:Yi,depthWrite:!1,uniforms:{lightDir:{value:n.position.clone().normalize()}},vertexShader:`varying vec3 vDir;
+  `)},t}var a0,wd,Td,kl,G2=Me(()=>{Qe();a0=-30.7,wd=-34.85,Td=14260857,kl=12829625});function Wl(e){let t=document.createElement("canvas");return t.width=t.height=e,t.getContext("2d")}function Ed(e){let t=new We(e.canvas);return t.wrapS=t.wrapT=_i,t.anisotropy=4,t}function S5(e,t){e.background=new Je(528930),e.fog=new il(1121067,.0022),e.add(new vl(3427186,4669771,1.08));let n=new Tl(11980543,1.48);n.position.set(-52,103,-46),e.add(n),t.shadowMap.enabled=!0,t.shadowMap.type=Pa,n.castShadow=!0;let i=n.shadow;Object.assign(i.camera,{left:-118,right:118,top:106,bottom:-106,near:2,far:285}),i.camera.updateProjectionMatrix();let o=innerWidth<720?2048:Math.min(4096,t.capabilities.maxTextureSize);i.mapSize.set(o,o),i.bias=-13e-5,i.normalBias=.042,i.radius=1.7;let s=new Lt(new Mi(420,32,16),new So({side:Yi,depthWrite:!1,uniforms:{lightDir:{value:n.position.clone().normalize()}},vertexShader:`varying vec3 vDir;
  void main(){vDir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,fragmentShader:`varying vec3 vDir;uniform vec3 lightDir;
  float hash(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.11369,.13787));q+=dot(q,q.yzx+19.19);return fract((q.x+q.y)*q.z);}
  float noise(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
  vec3 d=normalize(vDir);float a=clamp(d.y,0.,1.);
- vec3 c=mix(vec3(.84,.91,.97),vec3(.088,.33,.68),pow(a,.59));
+ vec3 c=mix(vec3(.012,.019,.042),vec3(.035,.075,.15),pow(a,.72));
  vec2 p=d.xz/(a+.13)*vec2(2.6,5.);
  float n=.55*noise(p)+.26*noise(p*2.21)+.13*noise(p*4.67)+.06*noise(p*9.7);
- c=mix(c,vec3(.99,.98,.95),smoothstep(.5,.78,n)*.73*smoothstep(.04,.34,a));
+ c=mix(c,vec3(.12,.16,.24),smoothstep(.54,.8,n)*.2*smoothstep(.02,.32,a));
+ vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5);
+ vec2 grid=uv*vec2(420.,210.),id=floor(grid),cell=fract(grid)-.5;
+ vec2 offset=vec2(hash(id+vec2(17.1,3.7)),hash(id+vec2(9.2,31.4)))-.5;
+ float rnd=hash(id);
+ float stars=step(.993,rnd)*(1.-smoothstep(.008,.035,length(cell-offset*.5)))*smoothstep(-.02,.2,d.y);
+ c+=vec3(.55,.68,.92)*stars*(.3+.7*hash(id+vec2(4.7,11.3)));
  float l=max(dot(lightDir,d),0.);
- gl_FragColor=vec4(c+vec3(1.,.87,.69)*(.31*pow(l,14.)+.65*pow(l,260.)),1.);
+ gl_FragColor=vec4(c+vec3(.38,.52,.82)*(.075*pow(l,9.)+.62*pow(l,280.)),1.);
  #include <colorspace_fragment>
  }`}));s.renderOrder=50,e.add(s)}function Vl(e,t,n,i,o){let s=Wl(e),r=e/t,c=e/n;s.fillStyle="#909090",s.fillRect(0,0,e,e);for(let d=0;d<t;d++)for(let p=0;p<n;p++){let h=Math.floor(209+Zi()*42),u=d*r,g=p*c;s.fillStyle="rgb("+h+","+h+","+(h-3)+")",s.fillRect(u+1,g+1,r-1,c-1),s.fillStyle="#ffffff38",s.fillRect(u+1,g+1,r-1,1),s.fillStyle="#00000021",s.fillRect(u+1,g+c-1,r-1,1)}let a=s.getImageData(0,0,e,e);for(let d=0;d<a.data.length;d+=4){let p=(Zi()-.5)*23;for(let h=0;h<3;h++)a.data[d+h]+=p}s.putImageData(a,0,0);let l=Ed(s),f=new Yt({map:l,bumpMap:l,bumpScale:.009,roughness:o});return f.customProgramCacheKey=()=>"cladding"+i,f.onBeforeCompile=d=>{d.vertexShader=d.vertexShader.replace("#include <uv_vertex>",`#include <uv_vertex>
    vec3 p=(instanceMatrix*vec4(position,1.)).xyz;

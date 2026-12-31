@@ -14,20 +14,20 @@ function wrap(a){
  return t
 }
 export function daylight(scene,r){
- scene.background=new T.Color(0x94c8ed)
- scene.fog=new T.FogExp2(0xe0eaf2,.0025)
- scene.add(new T.HemisphereLight(0xddeaff,0xe9decd,1.58))
- const sun=new T.DirectionalLight(0xfff5df,2.24)
- sun.position.set(51,112,72);scene.add(sun)
- r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;sun.castShadow=true
- const s=sun.shadow
+ scene.background=new T.Color(0x081222)
+ scene.fog=new T.FogExp2(0x111b2b,.0022)
+ scene.add(new T.HemisphereLight(0x344b72,0x47414b,1.08))
+ const moon=new T.DirectionalLight(0xb6ceff,1.48)
+ moon.position.set(-52,103,-46);scene.add(moon)
+ r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;moon.castShadow=true
+ const s=moon.shadow
  Object.assign(s.camera,{left:-118,right:118,top:106,bottom:-106,near:2,far:285})
  s.camera.updateProjectionMatrix()
  const size=innerWidth<720?2048:Math.min(4096,r.capabilities.maxTextureSize)
  s.mapSize.set(size,size);s.bias=-.00013;s.normalBias=.042;s.radius=1.7
- // Sky with a luminous horizon, high thin cloud and a warm halo.
+ // Deep night sky with faint cloud bands, a cool moon halo and stars.
  const sky=new T.Mesh(new T.SphereGeometry(420,32,16),new T.ShaderMaterial({
- side:T.BackSide,depthWrite:false,uniforms:{lightDir:{value:sun.position.clone().normalize()}},
+ side:T.BackSide,depthWrite:false,uniforms:{lightDir:{value:moon.position.clone().normalize()}},
  vertexShader:`varying vec3 vDir;
  void main(){vDir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
  fragmentShader:`varying vec3 vDir;uniform vec3 lightDir;
@@ -35,12 +35,18 @@ export function daylight(scene,r){
  float noise(vec2 p){vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
  vec3 d=normalize(vDir);float a=clamp(d.y,0.,1.);
- vec3 c=mix(vec3(.84,.91,.97),vec3(.088,.33,.68),pow(a,.59));
+ vec3 c=mix(vec3(.012,.019,.042),vec3(.035,.075,.15),pow(a,.72));
  vec2 p=d.xz/(a+.13)*vec2(2.6,5.);
  float n=.55*noise(p)+.26*noise(p*2.21)+.13*noise(p*4.67)+.06*noise(p*9.7);
- c=mix(c,vec3(.99,.98,.95),smoothstep(.5,.78,n)*.73*smoothstep(.04,.34,a));
+ c=mix(c,vec3(.12,.16,.24),smoothstep(.54,.8,n)*.2*smoothstep(.02,.32,a));
+ vec2 uv=vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5);
+ vec2 grid=uv*vec2(420.,210.),id=floor(grid),cell=fract(grid)-.5;
+ vec2 offset=vec2(hash(id+vec2(17.1,3.7)),hash(id+vec2(9.2,31.4)))-.5;
+ float rnd=hash(id);
+ float stars=step(.993,rnd)*(1.-smoothstep(.008,.035,length(cell-offset*.5)))*smoothstep(-.02,.2,d.y);
+ c+=vec3(.55,.68,.92)*stars*(.3+.7*hash(id+vec2(4.7,11.3)));
  float l=max(dot(lightDir,d),0.);
- gl_FragColor=vec4(c+vec3(1.,.87,.69)*(.31*pow(l,14.)+.65*pow(l,260.)),1.);
+ gl_FragColor=vec4(c+vec3(.38,.52,.82)*(.075*pow(l,9.)+.62*pow(l,280.)),1.);
  #include <colorspace_fragment>
  }`
  }))
