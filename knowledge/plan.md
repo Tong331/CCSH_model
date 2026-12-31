@@ -29,8 +29,8 @@
 ## Git 更新狀態
 
 - 已新增 `upstream` 指向 `https://github.com/timcsy/CCSH_model.git`，並將本機 `main` 快轉到上游最新版。
-- `origin` 仍指向 `Tong331/CCSH_model`；本機現在比 origin 多 223 個提交。沒有推送任何內容。
-- 更新前的傳送門修改另存於 Git stash 與 `backup/pre-upstream-portal` 分支，以便保留回查。
+- 已將上游 223 個提交和傳送門原型推送至 `origin/main`（`Tong331/CCSH_model`）。目前 GitHub 分支已包含新版校園與傳送門修改。
+- 更新前的傳送門修改另存於本機 Git stash 與 `backup/pre-upstream-portal` 分支，以便回查。
 
 ## 下一步
 
