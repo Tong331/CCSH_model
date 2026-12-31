@@ -76,7 +76,9 @@ const campusScene=buildCampusScene(scene,batches,finish,westShift,r,roofs,X,Z)
 const drawCampus=campusScene.draw
 const mode=document.querySelector('#mode'),map=document.querySelector('#map').getContext('2d')
 let lookout=0,x=gate,z=77,yaw=0,pitch=.27,topView=false,keys={}
+let heldPhoto=null,portal=null,portalTarget=null,portalExit=null
 const overhead=new T.OrthographicCamera(-1,1,1,-1,.1,500)
+const portalCamera=new T.PerspectiveCamera(55,512/768,.06,600)
 const labels=document.querySelector('#names')
 const tags=[...roofs.map(([name,l,t,b,e,n])=>[name,X((l+b)/2),n*3.7,Z((t+e)/2)]),['機踏車停車棚',74,8,7],['圖書館入口',30,1,-17]].map(([name,u,h,v])=>{
  const tag=document.createElement('span')
@@ -94,7 +96,13 @@ document.querySelectorAll('footer button:not(#mode)').forEach((b,i)=>b.onclick=(
  if(topView)toggle()
  input.home()
 })
-onkeydown=e=>{if(e.target===picker)return;keys[e.code]=true;if(e.code==='KeyM'&&!e.repeat)toggle()}
+onkeydown=e=>{
+ if(e.target===picker)return
+ keys[e.code]=true
+ if(e.code==='KeyM'&&!e.repeat)toggle()
+ if(e.code==='KeyF'&&!e.repeat)capturePhoto()
+ if(e.code==='KeyE'&&!e.repeat)placePhoto()
+}
 onkeyup=e=>keys[e.code]=false
 onblur=()=>{keys={}}
 const input=controls(r.domElement,()=>({active:topView,tilted}),(dx,dy)=>{
@@ -108,6 +116,48 @@ const input=controls(r.domElement,()=>({active:topView,tilted}),(dx,dy)=>{
 const nav=input.view
 const walker=navigation({shutter,westShift,hitsHall,wings,lowGallery,walls,elevation})
 function free(u,v){return walker.resolve(deck,active,x,z,u,v)!==null}
+function capturePhoto(){
+ if(topView||heldPhoto)return
+ const target=new T.WebGLRenderTarget(512,768,{depthBuffer:true})
+ const aspect=cam.aspect
+ cam.aspect=target.width/target.height;cam.updateProjectionMatrix()
+ r.setRenderTarget(target);r.clear();drawCampus(cam);r.setRenderTarget(null)
+ cam.aspect=aspect;cam.updateProjectionMatrix()
+ heldPhoto={target,position:new T.Vector3(x,cam.position.y,z),yaw,pitch,deck,active}
+ document.body.classList.add('photo-held')
+}
+function placePhoto(){
+ if(!heldPhoto||topView)return
+ const distance=2.3,px=x-Math.sin(yaw)*distance,pz=z-Math.cos(yaw)*distance
+ if(!free(px,pz))return
+ if(portal){scene.remove(portal);portal.geometry.dispose();portal.material.dispose();portalTarget?.dispose()}
+ portal=new T.Mesh(new T.PlaneGeometry(1.55,2.15),new T.MeshBasicMaterial({map:heldPhoto.target.texture,side:T.DoubleSide}))
+ portal.position.set(px,cam.position.y,pz);portal.rotation.y=yaw;scene.add(portal);portal.updateMatrixWorld(true)
+ portalTarget=heldPhoto.target
+ portalExit={position:heldPhoto.position.clone(),yaw:heldPhoto.yaw,pitch:heldPhoto.pitch,deck:heldPhoto.deck,active:heldPhoto.active,
+  entryPosition:new T.Vector3(x,cam.position.y,z),entryYaw:yaw,entryPitch:pitch,entryDeck:deck,entryActive:active}
+ heldPhoto=null;document.body.classList.remove('photo-held');previousFrame=undefined
+}
+function cancelPhoto(){
+ if(!heldPhoto)return
+ heldPhoto.target.dispose();heldPhoto=null;document.body.classList.remove('photo-held')
+}
+function mapPortalPose(position){
+ const delta=portalExit.yaw-portalExit.entryYaw
+ return portalExit.position.clone().add(position.clone().sub(portalExit.entryPosition).applyAxisAngle(new T.Vector3(0,1,0),delta))
+}
+function renderPortalView(){
+ if(!portal||!portalExit||!portalTarget)return
+ portalCamera.fov=cam.fov;portalCamera.aspect=portalTarget.width/portalTarget.height
+ portalCamera.near=cam.near;portalCamera.far=cam.far
+ portalCamera.position.copy(mapPortalPose(cam.position))
+ portalCamera.rotation.set(portalExit.pitch+(pitch-portalExit.entryPitch),portalExit.yaw+(yaw-portalExit.entryYaw),0,'YXZ')
+ portalCamera.updateProjectionMatrix();portalCamera.updateMatrixWorld(true)
+ portal.visible=false
+ try{r.setRenderTarget(portalTarget);r.clear();drawCampus(portalCamera)}
+ finally{r.setRenderTarget(null);portal.visible=true}
+}
+addEventListener('contextmenu',e=>{if(heldPhoto){e.preventDefault();cancelPhoto()}})
 function move(u,v){
  const next=walker.resolve(deck,active,x,z,u,v)
  if(!next)return
@@ -123,11 +173,21 @@ function frame(now){
  const speed=dt*(keys.ShiftLeft||keys.ShiftRight?10:4.8)/Math.max(1,Math.hypot(f,s))
  const dx=speed*(s*Math.cos(yaw)-f*Math.sin(yaw)),dz=speed*(-f*Math.cos(yaw)-s*Math.sin(yaw))
  shutter.update(deck,x,z,topView||lookout)
- const state=[shutter.closed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight].join(',')
+ const state=[shutter.closed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z].join(',')
  if((topView||(!f&&!s))&&state===previousFrame){requestAnimationFrame(frame);return}
  previousFrame=state
  if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
- for(let i=0;i<steps;i++){move(x+dx/steps,z);move(x,z+dz/steps)}
+ for(let i=0;i<steps;i++)for(const [u,v] of [[x+dx/steps,z],[x,z+dz/steps]]){
+  const inverse=portal?.matrixWorld.clone().invert()
+  const crossed=portal&&portalExit&&deck===portalExit.entryDeck&&active===portalExit.entryActive&&
+   new T.Vector3(x,0,z).applyMatrix4(inverse).z>.22&&new T.Vector3(u,0,v).applyMatrix4(inverse).z<=.22
+  if(crossed){
+   const exit=mapPortalPose(new T.Vector3(u,cam.position.y,v))
+   x=exit.x;z=exit.z;deck=portalExit.deck;active=portalExit.active
+   yaw=portalExit.yaw+(yaw-portalExit.entryYaw);pitch=portalExit.pitch+(pitch-portalExit.entryPitch);lookout=0
+  }
+  else move(u,v)
+ }
  if(f||s)lookout=0
  const lean=lookout?0:railLean(deck,x,z,yaw,pitch)
  cam.position.set(x-(lookout?0:galleryLean(deck,x,z,yaw,pitch)),lookout||1.65+walkHeight(),z-lean)
@@ -205,6 +265,7 @@ function frame(now){
   map.strokeStyle='#ffdd74';map.lineWidth=2.3;map.stroke()
  }
  map.translate(x,z);map.rotate(-yaw);map.beginPath();map.moveTo(0,-8);map.lineTo(-5,5);map.lineTo(5,5);map.closePath();map.fillStyle='#ffda55';map.fill()
+ renderPortalView()
  drawCampus(topView?overhead:cam)
  if(r.shadowMap.autoUpdate)r.shadowMap.autoUpdate=false
  requestAnimationFrame(frame)

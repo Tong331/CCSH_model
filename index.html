@@ -11,6 +11,7 @@ select{position:fixed;left:18px;top:105px;background:#153a37ef;color:white;borde
 .noNames .tag{display:none}
 @media(max-width:700px),(max-height:510px){.air .tag{font-size:10px;padding:1px 2px}.tag:nth-last-child(9),.tag:nth-last-child(5),.tag:nth-last-child(2){writing-mode:vertical-rl}}
 #routeHint{position:fixed;z-index:3;top:154px;left:18px;padding:8px 12px;background:#123932eb;color:#ffe4a0;border-radius:10px;pointer-events:none;font-size:13px}
+.photo-held:after{content:"手持照片 · E 放置／右鍵收回";position:fixed;z-index:5;top:20px;left:50%;transform:translateX(-50%);background:#102e2de8;border:1px solid #c6efbc;padding:9px 14px;border-radius:10px;pointer-events:none;white-space:nowrap}
 @media(max-height:520px){#routeHint{top:9px;left:50%;transform:translateX(-50%);white-space:nowrap}}
 
 #touchTip,#touchTip b,.air #touchTip span{display:none}
@@ -58,7 +59,7 @@ header,.air:before,#touchTip{pointer-events:none}
 }
 </style><button id="more" aria-label="展開地點選單" aria-expanded="false">•••</button><div id="routeHint" hidden></div><button id="names">隱藏樓名</button><button id="angle">切換斜視</button><header><small>CCSH　/　臺南　·　12.18 估模</small>家齊高中　校園漫遊</header>
 <aside><canvas id="map" width="208" height="160"></canvas></aside>
-<select aria-label="校內與沿街視角"><option disabled selected>校內與沿街視角</option></select><footer><button id="mode">鳥瞰</button><button>校門</button><button>操場</button><button>信義樓</button><button>仁愛樓</button><div id="hint">WASD 或方向鍵移動　·　拖曳環顧　·　Shift 快走　·　M 切換鳥瞰</div></footer>
+<select aria-label="校內與沿街視角"><option disabled selected>校內與沿街視角</option></select><footer><button id="mode">鳥瞰</button><button>校門</button><button>操場</button><button>信義樓</button><button>仁愛樓</button><div id="hint">WASD 或方向鍵移動　·　拖曳環顧　·　Shift 快走　·　F 拍攝　·　E 放置　·　右鍵收回　·　M 鳥瞰</div></footer>
 <div id="pad" aria-label="移動搖桿"><span></span></div>
 <button id="resetView" hidden>重設縮放</button>
 
