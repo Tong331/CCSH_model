@@ -182,9 +182,8 @@ function frame(now){
   const crossed=portal&&portalExit&&deck===portalExit.entryDeck&&active===portalExit.entryActive&&
    new T.Vector3(x,0,z).applyMatrix4(inverse).z>.22&&new T.Vector3(u,0,v).applyMatrix4(inverse).z<=.22
   if(crossed){
-   const exit=mapPortalPose(new T.Vector3(u,cam.position.y,v))
-   x=exit.x;z=exit.z;deck=portalExit.deck;active=portalExit.active
-   yaw=portalExit.yaw+(yaw-portalExit.entryYaw);pitch=portalExit.pitch+(pitch-portalExit.entryPitch);lookout=0
+   x=portalExit.position.x;z=portalExit.position.z;deck=portalExit.deck;active=portalExit.active
+   yaw=portalExit.yaw;pitch=portalExit.pitch;lookout=0;previousFrame=undefined
   }
   else move(u,v)
  }
