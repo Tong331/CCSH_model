@@ -36,6 +36,10 @@ import {buildViews} from './controls/viewpoints.js'
 import {buildPassages} from './routes/passages.js'
 import {buildViewList} from './controls/tour-views.js'
 import {buildFinalize} from './core/finalize.js'
+import {runIntro} from './game/intro.js'
+
+// ?game=1 starts the night escape; without it the page is the free tour.
+const game=new URLSearchParams(location.search).has('game')
 
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,1,.06,600),r=new T.WebGLRenderer({antialias:true})
 document.body.append(r.domElement)
@@ -51,6 +55,10 @@ const {gate,deckBox,front,upperSteps}=buildFrontage({box,block,X,scene,Z,light,s
 const {apron,goals,elevation,fieldX,fieldZ,straightWest,radius,trackBand,straightEast,stadium,courtCenters,fieldW,sideHalf,shortGap,pz,courtHalf,terrace,grade,drop,fieldD,track,laneCount,laneWidth,outerMargin,sx0,sx1,tangent,px}=buildCourt({deckBox,scene,front,light,box,white,block,plazaHeight:(x,z)=>plazaHeight(x,z),metal,stone})
 const {plazaHeight,apronBeds,L}=buildLibrary({finish,cube,box,walls,glass,white,metal,cream,scene,stone,light,terrace,block,slopingRun,rampStart,rampEnd})
 const {parking,foliage,crown,branch}=buildLandscape({box,batches,finish,block,grade,scene,light})
+if(game){
+ // The school gate is gone: a blank wall stands inside the old opening.
+ front(0,1.75,57.3,19.2,3.5,.5,0x635f55);block(gate,57.3,19.2,.5)
+}
 let deck=0,active=null
 const routeHint=document.querySelector('#routeHint')
 const {views}=buildViews({gate,wings,westShift})
@@ -59,16 +67,16 @@ const {tourStart}=buildViewList({views,westShift})
 const picker=document.querySelector('select')
 // Preserve the saved numeric view IDs while putting the new route first.
 for(const i of [...views.keys()].slice(tourStart).concat([109,110,111,107,108,100,101,102,103,104,105,106,95,96,97,98,99,85,86,87,88,89,90,91,92,93,94,81,82,83,84,78,79,80,74,75,76,77,72,73,66,67,68,44,52,53,54,55,...views.keys()]).filter((v,i,a)=>a.indexOf(v)===i))picker.add(new Option(views[i][0],i))
-picker.onchange=()=>{
- const [title,a,b,c,d,h,level=0,upper=false]=views[+picker.value]
+function goToView(index){
+ const [title,a,b,c,d,h,level=0,upper=false]=views[index]
  deck=level?-level:upper?Math.round((h-1.65)/3.7):0
  active=null
  lookout=upper?0:h||0
  x=level?coreX+a:a;z=level?coreZ+b:b;yaw=c;pitch=d
  if(topView)toggle()
  input.home()
- picker.selectedIndex=0;picker.blur()
 }
+picker.onchange=()=>{goToView(+picker.value);picker.selectedIndex=0;picker.blur()}
 buildFinalize({crown,apronBeds,batches,finish,walls})
 const shutter=bikeShutter(scene)
 applyWestGrade(batches,scene)
@@ -77,7 +85,7 @@ const drawCampus=campusScene.draw
 const mode=document.querySelector('#mode'),map=document.querySelector('#map').getContext('2d')
 let lookout=0,x=gate,z=77,yaw=0,pitch=.27,topView=false,keys={}
 let heldPhoto=null,portal=null,portalTarget=null,portalExit=null
-let jumpTime=-1
+let jumpTime=-1,locked=false
 const jumpDuration=.62,jumpHeight=1.05
 const overhead=new T.OrthographicCamera(-1,1,1,-1,.1,500)
 const portalCamera=new T.PerspectiveCamera(55,512/768,.06,600)
@@ -99,7 +107,7 @@ document.querySelectorAll('footer button:not(#mode)').forEach((b,i)=>b.onclick=(
  input.home()
 })
 onkeydown=e=>{
- if(e.target===picker)return
+ if(e.target===picker||locked)return
  if(e.code==='Space'){
   e.preventDefault()
   if(!e.repeat&&!topView&&!lookout&&jumpTime<0)jumpTime=0
@@ -123,7 +131,8 @@ const nav=input.view
 const walker=navigation({shutter,westShift,hitsHall,wings,lowGallery,walls,elevation})
 function free(u,v){return walker.resolve(deck,active,x,z,u,v)!==null}
 function capturePhoto(){
- if(topView||heldPhoto)return
+ // A high lookout is not a place the walker can stand, so it cannot be an exit.
+ if(topView||lookout||heldPhoto)return
  const target=new T.WebGLRenderTarget(512,768,{depthBuffer:true})
  const aspect=cam.aspect
  cam.aspect=target.width/target.height;cam.updateProjectionMatrix()
@@ -133,12 +142,12 @@ function capturePhoto(){
  document.body.classList.add('photo-held')
 }
 function placePhoto(){
- if(!heldPhoto||topView)return
+ if(!heldPhoto||topView||lookout)return
  const distance=2.3,px=x-Math.sin(yaw)*distance,pz=z-Math.cos(yaw)*distance
  if(!free(px,pz))return
  if(portal){scene.remove(portal);portal.geometry.dispose();portal.material.dispose();portalTarget?.dispose()}
  portal=new T.Mesh(new T.PlaneGeometry(1.55,2.15),new T.MeshBasicMaterial({map:heldPhoto.target.texture,side:T.DoubleSide}))
- portal.position.set(px,cam.position.y,pz);portal.rotation.y=yaw;scene.add(portal);portal.updateMatrixWorld(true)
+ portal.position.set(px,walkHeight()+1.1,pz);portal.rotation.y=yaw;scene.add(portal);portal.updateMatrixWorld(true)
  portalTarget=heldPhoto.target
  portalExit={position:heldPhoto.position.clone(),yaw:heldPhoto.yaw,pitch:heldPhoto.pitch,deck:heldPhoto.deck,active:heldPhoto.active,
   entryPosition:new T.Vector3(x,cam.position.y,z),entryYaw:yaw,entryPitch:pitch,entryDeck:deck,entryActive:active}
@@ -177,7 +186,7 @@ function frame(now){
  const dt=Math.max(0,Math.min(.075,(now-last)/1000));last=now
  if(jumpTime>=0){jumpTime+=dt;if(jumpTime>=jumpDuration)jumpTime=-1}
  const jumpOffset=jumpTime<0?0:Math.sin(Math.PI*jumpTime/jumpDuration)*jumpHeight
- const f=nav.forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown)),s=nav.right+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
+ const f=locked?0:nav.forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown)),s=locked?0:nav.right+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
  const speed=dt*(keys.ShiftLeft||keys.ShiftRight?10:4.8)/Math.max(1,Math.hypot(f,s))
  const dx=speed*(s*Math.cos(yaw)-f*Math.sin(yaw)),dz=speed*(-f*Math.cos(yaw)-s*Math.sin(yaw))
  shutter.update(deck,x,z,topView||lookout)
@@ -185,10 +194,14 @@ function frame(now){
  if((topView||(!f&&!s&&jumpTime<0))&&state===previousFrame){requestAnimationFrame(frame);return}
  previousFrame=state
  if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
- for(let i=0;i<steps;i++)for(const [u,v] of [[x+dx/steps,z],[x,z+dz/steps]]){
-  const inverse=portal?.matrixWorld.clone().invert()
+ const inverse=portal?.matrixWorld.clone().invert()
+ // Move along x, then z. Each axis starts from the position the previous one reached.
+ for(let i=0;i<steps*2;i++){
+  const u=i%2?x:x+dx/steps,v=i%2?z+dz/steps:z
+  const before=portal&&new T.Vector3(x,0,z).applyMatrix4(inverse),after=portal&&new T.Vector3(u,0,v).applyMatrix4(inverse)
+  // Only a step through the picture itself counts, not one past its side.
   const crossed=portal&&portalExit&&deck===portalExit.entryDeck&&active===portalExit.entryActive&&
-   new T.Vector3(x,0,z).applyMatrix4(inverse).z>.22&&new T.Vector3(u,0,v).applyMatrix4(inverse).z<=.22
+   before.z>.22&&after.z<=.22&&Math.abs(after.x)<.78
   if(crossed){
    x=portalExit.position.x;z=portalExit.position.z;deck=portalExit.deck;active=portalExit.active
    yaw=portalExit.yaw;pitch=portalExit.pitch;lookout=0;jumpTime=-1;previousFrame=undefined
@@ -276,5 +289,19 @@ function frame(now){
  drawCampus(topView?overhead:cam)
  if(r.shadowMap.autoUpdate)r.shadowMap.autoUpdate=false
  requestAnimationFrame(frame)
+}
+// Read-only view of the walker for tests and debugging.
+window.__campus={
+ get x(){return x},get z(){return z},get y(){return cam.position.y},get yaw(){return yaw},get pitch(){return pitch},
+ get deck(){return deck},get active(){return active},get lookout(){return lookout},get topView(){return topView},
+ get locked(){return locked},get jumping(){return jumpTime>=0},get holding(){return !!heldPhoto},get portal(){return portal?[portal.position.x,portal.position.y,portal.position.z]:null},
+ get game(){return game},intro:null
+}
+if(game){
+ document.body.classList.add('game')
+ goToView(views.findIndex(v=>v[0]==='信義樓 · 二樓教室門口'))
+ const restPitch=pitch
+ window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch},
+  {quick:new URLSearchParams(location.search).has('quick')})
 }
 requestAnimationFrame(frame)
