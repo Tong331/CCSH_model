@@ -4,8 +4,12 @@ import {createBroadcast} from './broadcast.js'
 export const introLines={
  patrol:'學務處報告，教官即將進行夜間巡查，請各班同學保持安靜。於走廊奔跑、擅自進入其他班級者，格殺勿論。',
  correction:'請注意，本校今日並未安排任何教官值勤。',
+ open:'趁校門還開著，離開學校。',
+ sealed:'校門已經關閉。',
  objective:'校門不見了。找到離開學校的方法。'
 }
+// Seconds the gate stays open after the controls are handed back.
+export const gateDelay=60
 
 const style=`
 #gameStart{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#030807;color:#dfeee9;text-align:center;transition:opacity 1.6s}
@@ -28,7 +32,8 @@ const style=`
 // Runs the opening: start screen → wake up at the desk → distorted patrol
 // broadcast → static → corrected broadcast → controls handed back.
 // `host` is supplied by main.js: lock(bool) freezes movement, setPitch(v)
-// tilts the head, pitch is the resting look angle of the start view.
+// tilts the head, pitch is the resting look angle of the start view,
+// sealGate() walls off the school gate.
 export function runIntro(host,{quick=false}={}){
  document.head.append(Object.assign(document.createElement('style'),{textContent:style}))
  const broadcast=createBroadcast({quick})
@@ -54,11 +59,17 @@ export function runIntro(host,{quick=false}={}){
   state.phase='correction';await broadcast.say(introLines.correction)
   broadcast.clear()
   const objective=document.createElement('div')
-  objective.id='objective';objective.textContent=introLines.objective
+  objective.id='objective';objective.textContent=introLines.open
   document.body.append(objective)
   document.body.classList.remove('intro')
   host.lock(false)
   state.phase='play';state.done=true
+  // The gate stays open for a while, then the wall goes up.
+  await broadcast.sleep(gateDelay)
+  host.sealGate()
+  state.sealed=true
+  await broadcast.chime();await broadcast.say(introLines.sealed);broadcast.clear()
+  objective.textContent=introLines.objective
  }
  start.querySelector('button').addEventListener('click',()=>{if(state.phase==='start')play()},{once:true})
  return state

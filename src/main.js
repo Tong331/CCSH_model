@@ -37,6 +37,7 @@ import {buildPassages} from './routes/passages.js'
 import {buildViewList} from './controls/tour-views.js'
 import {buildFinalize} from './core/finalize.js'
 import {runIntro} from './game/intro.js'
+import {createEscape,startView} from './game/escape.js'
 
 // ?game=1 starts the night escape; without it the page is the free tour.
 const game=new URLSearchParams(location.search).has('game')
@@ -55,9 +56,19 @@ const {gate,deckBox,front,upperSteps}=buildFrontage({box,block,X,scene,Z,light,s
 const {apron,goals,elevation,fieldX,fieldZ,straightWest,radius,trackBand,straightEast,stadium,courtCenters,fieldW,sideHalf,shortGap,pz,courtHalf,terrace,grade,drop,fieldD,track,laneCount,laneWidth,outerMargin,sx0,sx1,tangent,px}=buildCourt({deckBox,scene,front,light,box,white,block,plazaHeight:(x,z)=>plazaHeight(x,z),metal,stone})
 const {plazaHeight,apronBeds,L}=buildLibrary({finish,cube,box,walls,glass,white,metal,cream,scene,stone,light,terrace,block,slopingRun,rampStart,rampEnd})
 const {parking,foliage,crown,branch}=buildLandscape({box,batches,finish,block,grade,scene,light})
+// The game gate starts open. sealGate() raises a blank wall inside the
+// opening and adds its collision; the intro calls it after a delay.
+let gateSealed=false,sealGate=null
 if(game){
- // The school gate is gone: a blank wall stands inside the old opening.
- front(0,1.75,57.3,19.2,3.5,.5,0x635f55);block(gate,57.3,19.2,.5)
+ const wall=new T.Mesh(new T.BoxGeometry(19.2,3.5,.5),new T.MeshStandardMaterial({color:0x635f55,roughness:.9}))
+ wall.position.set(gate,1.75,57.3);wall.visible=false;wall.castShadow=wall.receiveShadow=true
+ scene.add(wall)
+ sealGate=()=>{
+  if(gateSealed)return
+  gateSealed=wall.visible=true
+  block(gate,57.3,19.2,.5)
+  r.shadowMap.needsUpdate=true
+ }
 }
 let deck=0,active=null
 const routeHint=document.querySelector('#routeHint')
@@ -130,6 +141,10 @@ const input=controls(r.domElement,()=>({active:topView,tilted}),(dx,dy)=>{
 const nav=input.view
 const walker=navigation({shutter,westShift,hitsHall,wings,lowGallery,walls,elevation})
 function free(u,v){return walker.resolve(deck,active,x,z,u,v)!==null}
+const startIndex=views.findIndex(v=>v[0]===startView)
+const escape=game?createEscape({scene,gate,gateSealed:()=>gateSealed,height:(level,u,v)=>walker.height(level,null,u,v),
+ respawn(){goToView(startIndex);keys={};jumpTime=-1;previousFrame=undefined},
+ lock(value){locked=value;if(value){keys={};jumpTime=-1}}}):null
 function capturePhoto(){
  // A high lookout is not a place the walker can stand, so it cannot be an exit.
  if(topView||lookout||heldPhoto)return
@@ -175,7 +190,7 @@ function renderPortalView(){
 addEventListener('contextmenu',e=>{if(heldPhoto){e.preventDefault();cancelPhoto()}})
 function move(u,v){
  const next=walker.resolve(deck,active,x,z,u,v)
- if(!next)return
+ if(!next||escape&&!escape.allowed(next.deck,u,v))return
  deck=next.deck
  active=next.active
  x=u;z=v
@@ -190,7 +205,13 @@ function frame(now){
  const speed=dt*(keys.ShiftLeft||keys.ShiftRight?10:4.8)/Math.max(1,Math.hypot(f,s))
  const dx=speed*(s*Math.cos(yaw)-f*Math.sin(yaw)),dz=speed*(-f*Math.cos(yaw)-s*Math.sin(yaw))
  shutter.update(deck,x,z,topView||lookout)
- const state=[shutter.closed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z,jumpTime].join(',')
+ // The game world keeps moving while the player stands still.
+ if(escape){
+  if(!escape.state.started&&window.__campus.intro?.done)escape.begin()
+  escape.update(dt,{x,z,deck,running:!topView&&!!(keys.ShiftLeft||keys.ShiftRight)&&!!(f||s),time:now/1000})
+  if(escape.state.started&&!escape.state.escaped)previousFrame=undefined
+ }
+ const state=[shutter.closed,gateSealed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z,jumpTime].join(',')
  if((topView||(!f&&!s&&jumpTime<0))&&state===previousFrame){requestAnimationFrame(frame);return}
  previousFrame=state
  if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
@@ -295,13 +316,14 @@ window.__campus={
  get x(){return x},get z(){return z},get y(){return cam.position.y},get yaw(){return yaw},get pitch(){return pitch},
  get deck(){return deck},get active(){return active},get lookout(){return lookout},get topView(){return topView},
  get locked(){return locked},get jumping(){return jumpTime>=0},get holding(){return !!heldPhoto},get portal(){return portal?[portal.position.x,portal.position.y,portal.position.z]:null},
- get game(){return game},intro:null
+ get game(){return game},get gateSealed(){return gateSealed},intro:null,escape:null
 }
 if(game){
  document.body.classList.add('game')
- goToView(views.findIndex(v=>v[0]==='信義樓 · 二樓教室門口'))
+ goToView(startIndex)
+ window.__campus.escape=escape.state
  const restPitch=pitch
- window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch},
+ window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch,sealGate},
   {quick:new URLSearchParams(location.search).has('quick')})
 }
 requestAnimationFrame(frame)
