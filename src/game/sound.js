@@ -100,6 +100,8 @@ export function buildSound(ctx){
   lock(t){for(let i=0;i<5;i++)burst(t+i*.07+random()*.03,{type:'bandpass',freq:2600+random()*1800,q:6,level:.3,decay:.06});burst(t+.36,{freq:240,level:.45,decay:.16})},
   paper(t){burst(t,{type:'highpass',freq:2400,level:.16,attack:.05,decay:.22});burst(t+.2,{type:'highpass',freq:3200,level:.1,attack:.03,decay:.16})},
   pickup(t){tone(t,{freq:880,level:.2,decay:.25,type:'triangle'});tone(t+.11,{freq:1320,level:.2,decay:.5,type:'triangle'});burst(t,{type:'bandpass',freq:4200,q:5,level:.16,decay:.09})},
+  // He has half seen something: two soft, uneasy notes.
+  wary(t){tone(t,{freq:233,level:.2,decay:.7,type:'triangle'});tone(t+.22,{freq:220,level:.2,decay:1,type:'triangle'})},
   // Something is wrong: a low cluster with a falling scrape.
   sting(t){tone(t,{freq:98,to:70,type:'sawtooth',level:.3,decay:1.5});tone(t,{freq:104,to:73,type:'sawtooth',level:.3,decay:1.5});tone(t,{freq:311,to:290,type:'triangle',level:.16,decay:1.1});burst(t,{type:'bandpass',freq:600,q:.5,level:.3,attack:.02,decay:.7})},
   caught(t){tone(t,{freq:110,to:28,type:'sawtooth',level:.6,decay:1});burst(t,{freq:900,level:.7,attack:.01,decay:.6})},

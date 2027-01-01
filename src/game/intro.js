@@ -6,15 +6,15 @@ const style=`
 #gameStart h1{font:600 26px system-ui;letter-spacing:6px;margin:0 0 10px}
 #gameStart p{color:#9fbab3;margin:0 0 26px;line-height:1.7}
 #gameStart button{background:#c6efbc;color:#163d34;padding:12px 26px;font-size:16px;min-height:44px}
-#subtitle{position:fixed;z-index:8;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(720px,88vw);padding:12px 18px;background:#050d0ce0;border-left:3px solid #c6efbc;border-radius:8px;font-size:16px;line-height:1.65;pointer-events:none}
+#subtitle{padding:12px 18px;background:#050d0ce0;border-left:3px solid #c6efbc;border-radius:8px;font-size:16px;line-height:1.65;pointer-events:none}
 #subtitle:before{content:"廣播　";color:#c6efbc;font-size:12px;letter-spacing:2px}
-#subtitle.distorted{border-left-color:#d8584f;color:#ffd9d4;text-shadow:1px 0 #d8584f99,-1px 0 #4fc3d899;animation:jitter .18s steps(2) infinite}
+#subtitle.distorted{border-left-color:#d8584f;color:#ffd9d4;text-shadow:1px 0 #d8584f99,-1px 0 #4fc3d899;animation:jitter .18s steps(2) infinite!important}
 #subtitle.distorted:before{color:#d8584f}
 #objective{position:fixed;z-index:6;top:18px;left:50%;transform:translateX(-50%);padding:9px 16px;background:#050d0cd0;border:1px solid #c6efbc70;border-radius:10px;color:#e9f6e4;pointer-events:none;white-space:nowrap}
 .photo-held #objective{display:none}
 .game select,.game footer button:not(#mode),.game #more{display:none!important}
-.intro #pad,.intro footer,.intro select,.intro #more,.intro aside{visibility:hidden}
-@keyframes jitter{50%{transform:translateX(calc(-50% + 1.5px))}}
+.intro #pad,.intro #hint,.intro footer,.intro select,.intro #more,.intro aside{visibility:hidden}
+@keyframes jitter{50%{translate:1.5px 0}}
 @media(prefers-reduced-motion:reduce){#subtitle.distorted{animation:none}}
 `
 

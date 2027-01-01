@@ -77,13 +77,13 @@ window.bot=(()=>{
   },
   // Walks a plan in the head, without moving the player, and returns where
   // it would be every 0.05 s as [deck,x,z]. A plan is a list of goals,
-  // seconds to stand still, and at most one 'hold': a pause whose length is
-  // decided later. `mark` is the index in the track where the hold falls.
+  // seconds to stand still, and 'hold's: pauses whose length is decided
+  // later. `marks` are the indexes in the track where the holds fall.
   preview(plan){
    const keep=[deck,active,x,z,yaw,pitch,keys,lookout,path,at,target,idle,careful],track=[],dt=.05
-   let mark=-1,ok=true
+   let ok=true;const marks=[]
    for(const leg of plan){
-    if(leg==='hold'){mark=track.length;continue}
+    if(leg==='hold'){marks.push(track.length);continue}
     if(typeof leg==='number'){for(let t=0;t<leg;t+=dt)track.push([deck,x,z]);continue}
     if(!this.go(leg)){ok=false;break}
     for(let t=0;ok&&!this.drive(dt);t+=dt){
@@ -94,7 +94,7 @@ window.bot=(()=>{
     if(!ok)break
    }
    ;[deck,active,x,z,yaw,pitch,keys,lookout,path,at,target,idle,careful]=keep
-   return ok?{track,mark}:null
+   return ok?{track,marks}:null
   },
   look(toYaw,toPitch,dt){yaw=turn(yaw,toYaw,dt*1.6);pitch+=(toPitch-pitch)*Math.min(1,dt*2.5)},
   state(){return {x,z,deck,yaw,pitch,locked,escape:JSON.parse(JSON.stringify(escape.state)),sealed:gateSealed}}

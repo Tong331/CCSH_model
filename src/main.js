@@ -129,8 +129,10 @@ onkeydown=e=>{
   e.preventDefault()
   if(!e.repeat&&!topView&&!lookout&&jumpTime<0)jumpTime=0
  }
+ if(e.code.startsWith('Arrow'))e.preventDefault()
  keys[e.code]=true
  if(e.code==='KeyM'&&!e.repeat)toggle()
+ if(e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('quiet')
  if(e.code==='KeyF'&&!e.repeat)capturePhoto()
  if(e.code==='KeyE'&&!e.repeat)placePhoto()
 }
@@ -156,6 +158,7 @@ if(sound)for(const type of ['pointerdown','keydown','touchend'])addEventListener
 const escape=game?createEscape({scene,gate,audio:broadcast,sound,height:(level,u,v)=>walker.height(level,null,u,v),
  // The instructors walk their floor under the same rules as the player.
  canWalk:(level,a,b,u,v)=>{const to=walker.resolve(level,null,a,b,u,v);return !!to&&to.deck===level&&escape.allowed(level,u,v)},
+ canStand:(level,u,v)=>!!walker.resolve(level,null,u,v,u,v)&&escape.allowed(level,u,v),
  getYaw:()=>yaw,setLook(toYaw,toPitch){yaw=toYaw;pitch=toPitch},
  respawn(){goToView(startIndex);keys={};jumpTime=-1;previousFrame=undefined},
  lock(value){locked=value;if(value){keys={};jumpTime=-1}}}):null
@@ -210,12 +213,20 @@ function move(u,v){
  x=u;z=v
 }
 function walkHeight(){return walker.height(deck,active,x,z)}
+// Radians per second turned while an arrow key is held.
+const lookRate=2.2
 let last=performance.now(),previousFrame
 function frame(now){
  const dt=Math.max(0,Math.min(.075,(now-last)/1000));last=now
  if(jumpTime>=0){jumpTime+=dt;if(jumpTime>=jumpDuration)jumpTime=-1}
  const jumpOffset=jumpTime<0?0:Math.sin(Math.PI*jumpTime/jumpDuration)*jumpHeight
- const f=locked?0:nav.forward+Number(!!(keys.KeyW||keys.ArrowUp))-Number(!!(keys.KeyS||keys.ArrowDown)),s=locked?0:nav.right+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))
+ const f=locked?0:nav.forward+Number(!!keys.KeyW)-Number(!!keys.KeyS),s=locked?0:nav.right+Number(!!keys.KeyD)-Number(!!keys.KeyA)
+ // Arrow keys look around: left and right turn, up and down tilt. The view stays where it is left.
+ if(!locked&&!topView){
+  const turn=Number(!!keys.ArrowLeft)-Number(!!keys.ArrowRight),tilt=Number(!!keys.ArrowUp)-Number(!!keys.ArrowDown)
+  yaw+=turn*dt*lookRate/cam.zoom
+  pitch=T.MathUtils.clamp(pitch+tilt*dt*lookRate*.7/cam.zoom,-1.3,1.3)
+ }
  const speed=dt*(keys.ShiftLeft||keys.ShiftRight?10:4.8)/Math.max(1,Math.hypot(f,s))
  const dx=speed*(s*Math.cos(yaw)-f*Math.sin(yaw)),dz=speed*(-f*Math.cos(yaw)-s*Math.sin(yaw))
  shutter.update(deck,x,z,topView||lookout)
@@ -328,7 +339,7 @@ function frame(now){
 }
 // Read-only view of the walker for tests and debugging.
 window.__campus={
- get x(){return x},get z(){return z},get y(){return cam.position.y},get yaw(){return yaw},get pitch(){return pitch},
+ get x(){return x},get z(){return z},get y(){return cam.position.y},get yaw(){return yaw},get pitch(){return pitch},get keys(){return Object.keys(keys).filter(k=>keys[k])},
  get deck(){return deck},get active(){return active},get lookout(){return lookout},get topView(){return topView},
  get locked(){return locked},get jumping(){return jumpTime>=0},get holding(){return !!heldPhoto},get portal(){return portal?[portal.position.x,portal.position.y,portal.position.z]:null},
  get game(){return game},get gateSealed(){return gateSealed},intro:null,escape:null
@@ -338,6 +349,7 @@ if(game){
  goToView(startIndex)
  window.__campus.escape=escape.state
  window.__campus.sound=sound
+ window.__campus.voices=()=>broadcast.voices()
  const restPitch=pitch
  window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch},{quick,broadcast})
 }

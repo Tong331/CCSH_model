@@ -1,4 +1,4 @@
-// Photo portal and jump, driven through the shipped bundle with real key events.
+// Arrow-key look, photo portal and jump, driven through the shipped bundle with real key events.
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
 ;(async()=>{
  require('node:fs').mkdirSync('references/portal',{recursive:true})
@@ -15,6 +15,18 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const held=()=>p.evaluate(()=>document.body.classList.contains('photo-held'))
  const court=p.locator('footer button',{hasText:'操場'})
 
+ // Arrow keys look around without moving; the view stays where it is left.
+ const rest=await p.evaluate(()=>({...(({x,z,yaw,pitch})=>({x,z,yaw,pitch}))(window.__campus)}))
+ await p.keyboard.down('ArrowLeft');await frames(12);await p.keyboard.up('ArrowLeft');await frames()
+ await p.keyboard.down('ArrowUp');await frames(12);await p.keyboard.up('ArrowUp');await frames()
+ const looked=await p.evaluate(()=>({...(({x,z,yaw,pitch})=>({x,z,yaw,pitch}))(window.__campus)}))
+ assert.ok(looked.yaw>rest.yaw+.05&&looked.pitch>rest.pitch+.03,'left turns left and up tilts up: '+JSON.stringify([rest,looked]))
+ assert.ok(looked.x===rest.x&&looked.z===rest.z,'arrow keys do not move the walker')
+ await frames(6)
+ assert.equal((await p.evaluate(()=>window.__campus.yaw)),looked.yaw,'the view stays put after the keys are released')
+ await p.keyboard.down('ArrowRight');await frames(12);await p.keyboard.up('ArrowRight')
+ await p.keyboard.down('ArrowDown');await frames(12);await p.keyboard.up('ArrowDown');await frames()
+ await p.evaluate(()=>0)
  // F takes a photo, right click puts it away.
  const gate=await at()
  await p.keyboard.press('f');await frames()

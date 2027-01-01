@@ -31,17 +31,33 @@ export function createBroadcast({quick=false}={}){
   source.connect(filter).connect(gain).connect(audio.destination);source.start()
   return()=>{try{gain.gain.setTargetAtTime(0,audio.currentTime,.08);source.stop(audio.currentTime+.4)}catch{}}
  }
- function voice(text,{pitch,rate}){
+ // Two speakers: the instructor is a man, the PA announcer is someone else.
+ // Browsers name their voices differently, so known male and female names
+ // are tried first; failing that the two simply get different voices, and
+ // the instructor is always pitched low.
+ const male=/zhiwei|kangkang|yunxi|yunyang|yunjian|yunye|danny|male|男/i,female=/hanhan|yating|hsiao|huihui|yaoyao|xiaoxiao|xiaoyi|tracy|google|female|女/i
+ function cast(){
+  const all=window.speechSynthesis.getVoices().filter(v=>/^(zh|cmn|yue)/i.test(v.lang))
+  const local=v=>/TW|Hant/i.test(v.lang)?0:1,pick=list=>list.sort((a,b)=>local(a)-local(b))[0]
+  const teacher=pick(all.filter(v=>male.test(v.name)))||pick(all.filter(v=>!female.test(v.name)))||pick([...all])
+  const pa=pick(all.filter(v=>v!==teacher&&female.test(v.name)))||pick(all.filter(v=>v!==teacher))||teacher
+  return {teacher:teacher||null,pa:pa||null}
+ }
+ // who: 'teacher' or 'pa'.
+ function voice(text,{pitch,rate,who='pa'}){
   const synth=window.speechSynthesis
   if(quick||!synth||typeof SpeechSynthesisUtterance==='undefined')return Promise.resolve()
   return new Promise(done=>{
-   const u=new SpeechSynthesisUtterance(text)
-   u.lang='zh-TW';u.pitch=pitch;u.rate=rate
-   u.voice=synth.getVoices().find(v=>/^zh[-_](TW|Hant)/i.test(v.lang))||synth.getVoices().find(v=>/^zh/i.test(v.lang))||null
+   const u=new SpeechSynthesisUtterance(text),roles=cast()
+   u.lang='zh-TW';u.voice=roles[who];if(u.voice)u.lang=u.voice.lang
+   // Without a man's voice to use, push the instructor's pitch further down.
+   u.pitch=who==='teacher'&&!(u.voice&&male.test(u.voice.name))?Math.min(pitch,.3):pitch;u.rate=rate
    u.onend=u.onerror=()=>done()
    try{synth.cancel();synth.speak(u)}catch{done()}
   })
  }
+ // Which voices the two speakers would get, for checking on a given machine.
+ const voices=()=>{try{const r=cast();return {teacher:r.teacher?.name||null,pa:r.pa?.name||null}}catch{return {teacher:null,pa:null}}}
  // Shows the line, speaks it, and resolves when both the voice and a
  // reading-time floor have passed. A ceiling covers browsers whose speech
  // engine never reports the end.
@@ -58,5 +74,5 @@ export function createBroadcast({quick=false}={}){
  }
  function clear(){bar.hidden=true;bar.textContent='';bar.classList.remove('distorted')}
  // speak and noise are the raw voice and static, for scenes that time their own subtitles.
- return {unlock,chime,say,staticBurst,clear,sleep,speak:voice,noise,bar}
+ return {unlock,chime,say,staticBurst,clear,sleep,speak:voice,voices,noise,bar}
 }

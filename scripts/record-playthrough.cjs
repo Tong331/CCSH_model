@@ -21,9 +21,14 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
  // The director: what the player does, one frame at a time. Past the gate
  // scene it sneaks: before each walk it runs the instructors forward in time
  // under the game's own rules and only sets off when nobody would notice.
+ // What it is thinking is shown as a caption, so a viewer knows why it waits.
  window.renderSound=renderSound
+ document.head.append(Object.assign(document.createElement('style'),{textContent:'#thought{position:fixed;z-index:7;top:64px;left:50%;transform:translateX(-50%);max-width:70vw;padding:8px 16px;border-radius:10px;background:#0b1f2bd8;border:1px solid #8fc7e8aa;color:#d9efff;font:italic 15px system-ui;pointer-events:none;transition:opacity .3s}#thought:empty{opacity:0}#thought:before{content:"玩家　";font:600 11px system-ui;letter-spacing:2px;color:#8fc7e8}'}))
+ const thought=document.body.appendChild(Object.assign(document.createElement('div'),{id:'thought'}))
  window.director=(()=>{
-  let phase='title',wait=0,job=null,caught=0
+  let phase='title',wait=0,job=null,caught=0,said=0
+  // Shows a thought for a few seconds, or until the next one.
+  const think=(text,seconds=6)=>{thought.textContent=text;said=seconds}
   const near=(D,U,V,r=1)=>(d,u,v)=>d===D&&Math.hypot(u-U,v-V)<r
   const atMainGate=(d,u,v)=>d===0&&v>56&&Math.abs(u-gate)<1.5
   const inHall=(d,u,v)=>d===0&&v<44&&Math.abs(u-gate-2)<1.2
@@ -34,79 +39,119 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
   const atSideGate=(d,u,v)=>d===0&&v>52.8&&Math.abs(u-sideGate.x)<1.6
   const next=(name,pause=0)=>{phase=name;wait=pause}
   const zombies=()=>escape.state.zombies,chased=()=>zombies().some(z=>z.mode==='chase')
-  // True when walking this track from now on goes unnoticed, with two metres to spare.
-  function unseen(track,mark,hold,lead){
+  // True when walking this track from now on goes unnoticed, with a metre to
+  // spare. holds[k] seconds are spent standing at marks[k]; lead is the time
+  // lost turning round before setting off.
+  function unseen(track,marks,holds,lead){
    const copy=zombies().map(z=>({...z})),fast=escape.state.alert?escape.rules.alert:1
-   const at=(d,u,v)=>{for(let i=0;i<copy.length;i++){if(copy[i].mode!=='patrol')continue;escape.stroll(i,copy[i],.05,fast);if(escape.notices(i,copy[i],u,v,d,false,2))return true}return false}
-   for(let t=0;t<lead;t+=.05)if(at(deck,x,z))return false          // time to turn round
+   if(copy.some(z=>z.mode==='wary'||z.mode==='chase'))return false
+   const at=(d,u,v)=>{for(let i=0;i<copy.length;i++){if(copy[i].mode!=='patrol')continue;escape.stroll(i,copy[i],.05,fast);if(escape.notices(i,copy[i],u,v,d,false,1))return true}return false}
+   for(let t=0;t<lead;t+=.05)if(at(deck,x,z))return false
    for(let k=0;k<track.length;k++){
-    if(k===mark)for(let t=0;t<hold;t+=.05)if(at(...track[Math.max(0,k-1)]))return false
+    const m=marks.indexOf(k)
+    if(m>=0)for(let t=0;t<holds[m];t+=.05)if(at(...track[Math.max(0,k-1)]))return false
     if(at(...track[k]))return false
    }
    return true
   }
-  // Starts a walk that waits for a safe moment. "then" is the phase that follows.
-  const sneak=(plan,then)=>{job={plan,then,i:-1,hold:0,seen:null,timer:0,rest:0,waited:0};phase='sneak'}
+  // A plan has to hold if the walker sets off a little late, and also if it
+  // covers the ground a little faster than the walk in the head did.
+  const timings=({track,marks})=>{
+   const quick=track.filter((q,k)=>k%20!==19),early=marks.map(m=>m-Math.floor(m/20))
+   return [[track,marks,.4],[track,marks,1.4],[track,marks,2.4],[quick,early,.2],[quick,early,1.4]]
+  }
+  const waits=[0,3,6,9,12,15,18,21,24,28,32]
+  // Starts a walk that waits for a safe moment. "then" is the phase that
+  // follows; words are what the player thinks while waiting, setting off and holding.
+  const sneak=(plan,then,words)=>{job={plan,then,words,i:-1,holds:[],held:0,seen:null,timer:0,rest:0,waited:0};phase='sneak'}
   function sneaking(dt){
    const s=escape.state
-   if(s.escaped){bot.stop();return next('end',4)}
-   if(s.caught!==caught){caught=s.caught;bot.stop();job.i=-1;job.seen=null;return}
+   if(s.escaped){bot.stop();think('');return next('end',4)}
+   if(s.caught!==caught){caught=s.caught;bot.stop();job.i=-1;job.seen=null;think('……又回到教室了。再試一次。');return}
    if(chased()){
     // Noticed after all: run for another floor, or for the gate if it is close.
     job.i=-1;job.seen=null;bot.run=true
-    bot.go(s.hasKey&&deck===0&&z>30&&x<-43?atSideGate:deck===2?d=>d!==2:upstairs);return next('bolt')
+    const gate=s.hasKey&&deck===0&&z>30&&x<-43
+    think(gate?'被看到了！直接衝向側門！':'被看到了！先跑到別的樓層甩開他。')
+    bot.go(gate?atSideGate:deck===2?d=>d!==2:upstairs);return next('bolt')
    }
    if(job.i<0){
-    // Watch the nearest instructor and look for a gap every half second.
-    const g=zombies().filter(q=>q.mode!=='hidden').sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]
-    if(g)bot.look(Math.atan2(x-g.x,z-g.z),.02,dt)
+    // Watch the nearest instructor and look for a gap every second.
+    const g=zombies().filter(q=>q.mode!=='hidden').sort((a,b)=>Math.hypot(a.x-x,a.z-z)+Math.abs(a.deck-deck)*30-Math.hypot(b.x-x,b.z-z)-Math.abs(b.deck-deck)*30)[0]
+    // Look at him, down over the railing if he is on the floor below.
+    if(g)bot.look(Math.atan2(x-g.x,z-g.z),g.deck<deck?-.2:.02,dt)
     job.waited+=dt
+    if(job.waited>1.5&&said<=0)think(job.words.wait,8)
     if((job.timer-=dt)>0)return
-    job.timer=.5;job.seen??=bot.preview(job.plan)
+    job.timer=1;job.seen??=bot.preview(job.plan)
     if(!job.seen)throw Error('no route for '+job.then)
-    const holds=job.seen.mark<0?[0]:[0,2,4,6,8,10,12,14,16,18,20,24,28,32]
-    const hold=holds.find(h=>[.4,1.4,2.4].every(lead=>unseen(job.seen.track,job.seen.mark,h,lead)))
-    if(hold===undefined)return
-    console.log('sneak to '+job.then+' after waiting '+job.waited.toFixed(1)+' s, hold '+hold)
-    job.hold=hold;job.i=0;job.rest=-1
+    const safe=holds=>timings(job.seen).every(([track,marks,lead])=>unseen(track,marks,holds,lead)),{marks}=job.seen
+    let found=null
+    if(!marks.length){if(safe([]))found=[]}
+    else if(marks.length===1)found=waits.map(a=>[a]).find(safe)
+    else for(const a of waits){const b=waits.find(b=>safe([a,b]));if(b!==undefined){found=[a,b];break}}
+    if(!found)return
+    // The walker has been turning its head while it waited, so walk the plan
+    // in the head once more from the way it faces now, and check again.
+    job.seen=bot.preview(job.plan)
+    if(!safe(found))return
+    console.log('sneak to '+job.then+' after waiting '+job.waited.toFixed(1)+' s, holds '+found)
+    job.holds=found;job.held=0;job.i=0;job.rest=-1;think(job.words.go,5)
+    if(window.DEBUG){ // forecast of everyone, to compare with what really happens
+     const copy=zombies().map(z=>({...z})),fast=escape.state.alert?escape.rules.alert:1,me=[],{track,marks}=job.seen
+     track.forEach((q,k)=>{const m=marks.indexOf(k);if(m>=0)for(let t=0;t<found[m];t+=.05)me.push(track[Math.max(0,k-1)]);me.push(q)})
+     job.fore=me.map(q=>{copy.forEach((z,i)=>{if(z.mode==='patrol')escape.stroll(i,z,.05,fast)});return [q,copy.map(z=>[+z.x.toFixed(1),+z.z.toFixed(1)])]});job.clock=0;job.next=0
+    }
    }
+   if(window.DEBUG&&job.fore){job.clock+=dt;if(job.clock>=job.next){job.next+=2;const f=job.fore[Math.min(job.fore.length-1,Math.round(job.clock/.05))]
+    console.log('sneak t='+job.clock.toFixed(1)+' me '+[deck,x.toFixed(1),z.toFixed(1)]+' plan '+f[0].map(v=>+v.toFixed(1))+' | zombies '+zombies().map(q=>q.x.toFixed(1)+','+q.z.toFixed(1)+' '+q.mode).join(' / ')+' plan '+f[1].join(' / '))}}
    const leg=job.plan[job.i]
    if(leg===undefined){const then=job.then;job=null;return next(then)}
    if(typeof leg==='function'){
     if(job.rest<0){bot.run=false;bot.go(leg);job.rest=0}
     if(bot.drive(dt)){bot.stop();job.i++;job.rest=-1}
    }else{
-    if(job.rest<0)job.rest=leg==='hold'?job.hold:leg
+    if(job.rest<0){
+     job.rest=leg==='hold'?job.holds[job.held++]:leg
+     if(leg==='hold'&&job.rest>0)think(job.words.hold,Math.min(6,job.rest))
+    }
+    // While standing, keep an eye on whoever is nearest.
+    const g=zombies().filter(q=>q.mode!=='hidden'&&q.deck===deck).sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z))[0]
+    if(g&&leg==='hold')bot.look(Math.atan2(x-g.x,z-g.z),.02,dt)
     if((job.rest-=dt)<=0){job.i++;job.rest=-1}
    }
   }
   return dt=>{
+   if(said>0&&(said-=dt)<=0)thought.textContent=''
    if(wait>0){wait-=dt;return phase}
    const s=escape.state
    if(phase==='title'){if(window.__campus.intro.phase!=='start')next('waking')}
    else if(phase==='waking'){if(s.started)next('home',1.5)}
    // Going home: walk to the main gate.
-   else if(phase==='home'){bot.run=false;bot.go(atMainGate);next('toMainGate')}
+   else if(phase==='home'){bot.run=false;bot.go(atMainGate);think('睡過頭了……先去校門口，回家。');next('toMainGate')}
    else if(phase==='toMainGate'){if(bot.drive(dt)||s.phase!=='home'){bot.stop();next('scene')}}
    // The scene at the gate plays by itself. Then run through the hall for the stairs.
-   else if(phase==='scene'){if(s.phase==='flee'){bot.run=true;bot.go(inHall);next('dash')}}
+   else if(phase==='scene'){if(s.phase==='flee'){bot.run=true;bot.go(inHall);think('他不是教官！穿過穿堂，跑上樓甩開他！');next('dash')}}
    else if(phase==='dash'){if(bot.drive(dt)){bot.go(upstairs);next('flee')}}
    else if(phase==='flee'){
     if(deck===1&&!bot.walking)bot.go(upstairs)      // caught and sent back: already upstairs
-    if(bot.drive(dt)){bot.stop();bot.run=false;caught=s.caught;next('board',1.8)}
+    if(bot.drive(dt)){bot.stop();bot.run=false;caught=s.caught;think('他沒有跟上樓。牌子說值星表在操場北側的公佈欄。');next('board',4)}
    }
-   // Clue 2: along the north side of the court to the notice board and back.
-   else if(phase==='board')sneak([northEast,'hold',atBoard,3,northEast,upstairs],'toStairHall')
-   else if(phase==='toStairHall'){bot.go(stairHall);next('walk:book')}
+   // Clue 2: along the north edge of the court to the notice board and back.
+   else if(phase==='board')sneak([atBoard,2.5,upstairs],'toStairHall',{
+    wait:'他只看得到前面。等他背對這邊、走遠一點再下去。',go:'就是現在。貼著北邊用走的，跑步會被聽見。',hold:''})
+   else if(phase==='toStairHall'){bot.go(stairHall);think('值星簿在信義樓三樓走廊。先上樓。');next('walk:book')}
    // Clue 3: out of the stair hall to the logbook while he walks the other way.
-   else if(phase==='book')sneak([atBook,2.5,stairHall],'toKey')
-   else if(phase==='toKey'){bot.go(atKey);next('walk:gotKey')}
+   else if(phase==='book')sneak([atBook,2.5,stairHall],'toKey',{
+    wait:'走廊上也有一個。躲在梯廳，等他走過去、背對這邊。',go:'他走遠了，趁現在去翻值星簿。',hold:''})
+   else if(phase==='toKey'){bot.go(atKey);think('密碼 1218。鑰匙箱在教資中心四樓。');next('walk:gotKey')}
    else if(phase==='gotKey'){wait=3.5;phase='toRamp'}
-   else if(phase==='toRamp'){bot.go(rampTop);next('walk:out')}
-   // The way out: past the court instructor and the guard to the side gate.
-   else if(phase==='out')sneak([westLane,'hold',atSideGate],'end')
+   else if(phase==='toRamp'){bot.go(rampTop);think('拿到鑰匙了，但他們都被叫醒了。回一樓，去側門。');next('walk:out')}
+   // The way out: down the west edge of the court, then past the guard to the side gate.
+   else if(phase==='out')sneak([westLane,'hold',atSideGate],'end',{
+    wait:'等操場那個走開再下坡道。',go:'走操場最西邊，離他遠一點。',hold:'守衛在側門通道來回走。等他往東走開再進去。'})
    else if(phase==='sneak')sneaking(dt)
-   else if(phase==='bolt'){if(s.escaped){bot.stop();next('end',4)}else if(bot.drive(dt)||!chased()&&deck!==0&&deck!==2){bot.stop();bot.run=false;phase='sneak';wait=1.5}}
+   else if(phase==='bolt'){if(s.escaped){bot.stop();next('end',4)}else if(bot.drive(dt)||!chased()&&deck!==0&&deck!==2){bot.stop();bot.run=false;phase='sneak';wait=1.5;think('甩開了。喘口氣，再找機會。')}}
    else if(phase.startsWith('walk:')){if(bot.drive(dt)){bot.stop();next(phase.slice(5),1)}}
    else if(phase==='end')next('done')
    return phase
@@ -121,9 +166,13 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
   Object.defineProperty(window,'speechSynthesis',{value:undefined})
   window.requestAnimationFrame=f=>{window.tick=f;return 0}
   window.__soundLog=[]
+  window.DEBUG=location.search.includes('debug')
  })
- await page.goto('file://'+process.cwd()+'/index.html?game=1',{timeout:120000})
+ await page.goto('file://'+process.cwd()+'/index.html?game=1'+(process.env.TRACE?'&debug':''),{timeout:120000})
  await page.waitForSelector('#gameStart')
+ // Freeze the page clock: from here time only moves when a frame is captured,
+ // so the game, the bot's forecasts, the video and the soundtrack all agree.
+ await page.clock.pauseAt(new Date(Date.now()+60000))
  let count=0,kept=0,phase='title',caught=0
  const started=Date.now()
  for(;phase!=='done'&&count<max*fps;count++){
