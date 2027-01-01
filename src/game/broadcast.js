@@ -57,5 +57,6 @@ export function createBroadcast({quick=false}={}){
   const stop=noise(.16);await sleep(seconds);stop()
  }
  function clear(){bar.hidden=true;bar.textContent='';bar.classList.remove('distorted')}
- return {unlock,chime,say,staticBurst,clear,sleep}
+ // speak and noise are the raw voice and static, for scenes that time their own subtitles.
+ return {unlock,chime,say,staticBurst,clear,sleep,speak:voice,noise,bar}
 }

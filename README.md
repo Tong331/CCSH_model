@@ -15,7 +15,7 @@
 | 夜間場景 | 已完成 | 天空、霧色和環境光改為夜間配色，含星點與月光暈。 |
 | 跳躍 | 已完成 | 步行時按空白鍵起跳，落回目前地面或樓梯高度。鳥瞰和高處觀察點不跳。 |
 | 照片傳送門 | 原型 | 按 F 拍下眼前位置，走到別處按 E 把照片立在面前。照片裡是拍攝地點的即時畫面，走進去就回到拍攝點。一次只有一個入口。 |
-| 靈異校園逃脫 | 第一版可玩 | 晚自習醒來，校門在一分鐘後消失。到教資中心樓上找鑰匙，避開在操場巡查的教官，從西南角側門離開。在操場上跑步會被聽見。難度尚未調整，見[玩法規劃](knowledge/plan.md)。 |
+| 靈異校園逃脫 | 第一版可玩 | 晚自習醒來想回家，走到校門才發現門被鐵鍊鎖住。喪屍教官現身後開始追人：甩開他，到教資中心樓上找鑰匙，從西南角側門離開。在操場上跑步會被聽見。難度尚未調整，見[玩法規劃](knowledge/plan.md)。 |
 
 在網址後加上 `?game=1`，或在電腦版操作提示列點「開始逃脫」，會從開場進入逃脫模式。不加參數則是原本的自由漫遊。
 
@@ -78,8 +78,8 @@ npm test
 
 用 Chrome 開啟 `dist/index.html` 預覽。修改程式後用 `npm run build` 更新根目錄的 `campus.js`，要同步更新 `dist/` 則執行 `npm run build:pages`。測試涵蓋樓梯高度、碰撞、路線、廣場、跑道與模擬手機手勢，以及本 fork 的傳送門、跳躍、逃脫開場和逃脫流程（[tests/portal.cjs](tests/portal.cjs)、[tests/intro.cjs](tests/intro.cjs)、[tests/escape.cjs](tests/escape.cjs)）。開場測試用 `?game=1&quick` 略過語音並加速字幕。實景相似度仍需逐段對照影片。
 
-- [src/game/escape.js](src/game/escape.js) 定義逃脫的活動範圍、鑰匙、側門和巡查教官。`node scripts/record-playthrough.cjs --gpu` 可錄下機器人完整玩一遍的影片，需要 ffmpeg。
-- [src/game/intro.js](src/game/intro.js) 是逃脫開場流程，[src/game/broadcast.js](src/game/broadcast.js) 負責廣播字幕、語音與雜訊。傳送門、跳躍和遊戲模式的接線在 [src/main.js](src/main.js)。
+- [src/game/escape.js](src/game/escape.js) 定義逃脫的劇情流程、活動範圍、鑰匙、側門和教官的追逐與巡查，教官的外觀在 [src/game/instructor.js](src/game/instructor.js)。`node scripts/record-playthrough.cjs --gpu` 可錄下機器人完整玩一遍的影片，需要 ffmpeg。
+- [src/game/intro.js](src/game/intro.js) 是醒來的開場，[src/game/broadcast.js](src/game/broadcast.js) 負責校門那場戲的字幕、語音、鐘聲與雜訊。傳送門、跳躍和遊戲模式的接線在 [src/main.js](src/main.js)。
 - [src/main.js](src/main.js) 整合場景和視角，[src/controls/gestures.js](src/controls/gestures.js) 處理觸控與鳥瞰。
 - [src/buildings/zhongxiao/west-stair.js](src/buildings/zhongxiao/west-stair.js) 和 [src/buildings/zhongxiao/white-passage.js](src/buildings/zhongxiao/white-passage.js) 定義西棟雙梯、平台與走廊。[data/campus.json](data/campus.json) 記錄校園配置。
 - 新素材放在本機 `references/inbox/`。原片、照片和私人比對頁不隨網站發布，公開文件裡的素材編號可用來對照原始工作區。

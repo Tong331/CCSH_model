@@ -17,26 +17,39 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
  const source=fs.readFileSync('src/main.js','utf8')+'\n'+fs.readFileSync('scripts/playthrough-bot.js','utf8')+`
  // The director: what the player does, one frame at a time.
  window.director=(()=>{
-  let phase='title',wait=0,told=''
+  let phase='title',wait=0,told=0
+  const atMainGate=(d,u,v)=>d===0&&v>56&&Math.abs(u-gate)<1.5
+  const inHall=(d,u,v)=>d===0&&v<44&&Math.abs(u-gate-2)<1.2
+  const upstairs=d=>d>=1
   const atKey=(d,u,v)=>d===keySpot.deck&&Math.hypot(u-keySpot.x,v-keySpot.z)<.6
-  const atGate=(d,u,v)=>d===0&&v>52.8&&Math.abs(u-sideGate.x)<1.6
+  const atSideGate=(d,u,v)=>d===0&&v>52.8&&Math.abs(u-sideGate.x)<1.6
   const onCourt=(d,u,v)=>d===0&&v<-14
   const next=(name,pause=0)=>{phase=name;wait=pause}
   return dt=>{
    if(wait>0){wait-=dt;return phase}
    const s=escape.state
-   if(phase==='title'){if(window.__campus.intro.phase!=='start')next('intro')}
-   else if(phase==='intro'){if(s.started){next('look',1.2)}}
-   else if(phase==='look'){bot.go(atKey);next('toKey')}
+   if(phase==='title'){if(window.__campus.intro.phase!=='start')next('waking')}
+   else if(phase==='waking'){if(s.started)next('home',1.5)}
+   // Going home: walk to the main gate.
+   else if(phase==='home'){bot.run=false;bot.go(atMainGate);next('toMainGate')}
+   else if(phase==='toMainGate'){if(bot.drive(dt)||s.phase!=='home'){bot.stop();next('scene')}}
+   // The scene at the gate plays by itself. Then run for the stairs.
+   else if(phase==='scene'){if(s.phase==='flee'){bot.run=true;bot.go(inHall);next('dash')}}
+   else if(phase==='dash'){if(bot.drive(dt)){bot.go(upstairs);next('flee')}}
+   else if(phase==='flee'){
+    if(deck===1&&!bot.walking)bot.go(upstairs)      // caught and sent back: already upstairs
+    if(bot.drive(dt)){bot.stop();bot.run=false;next('safe',1.8)}
+   }
+   else if(phase==='safe'){bot.go(atKey);next('toKey')}
    else if(phase==='toKey'){if(bot.drive(dt)||s.hasKey){bot.stop();next('gotKey',2.2)}}
    else if(phase==='gotKey'){bot.go(onCourt);next('toCourt')}
    else if(phase==='toCourt'){if(bot.drive(dt)){told=0;next('watch')}}
    else if(phase==='watch'){
-    // Stand at the edge of the court and watch the instructor for a moment.
+    // Stand at the edge of the court and watch the instructor until he is far away.
     const g=s.ghost;bot.look(Math.atan2(x-g.x,z-g.z),.02,dt);told+=dt
-    if(told>3.2&&Math.hypot(x-g.x,z-g.z)>16){bot.go(atGate);next('toGate')}
+    if(told>3.2&&g.mode==='patrol'&&Math.hypot(x-g.x,z-g.z)>22){bot.go(atSideGate);next('toSideGate')}
    }
-   else if(phase==='toGate'){if(bot.drive(dt)||s.escaped){bot.stop();next('end',4)}}
+   else if(phase==='toSideGate'){if(bot.drive(dt)||s.escaped){bot.stop();next('end',4)}}
    else if(phase==='end')next('done')
    return phase
   }
@@ -52,12 +65,14 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
  })
  await page.goto('file://'+process.cwd()+'/index.html?game=1',{timeout:120000})
  await page.waitForSelector('#gameStart')
- let count=0,kept=0,phase='title'
+ let count=0,kept=0,phase='title',caught=0
  const started=Date.now()
  for(;phase!=='done'&&count<max*fps;count++){
   if(count===fps*1.5)await page.click('#gameBegin')
   await page.clock.runFor(1000/fps)
-  phase=await page.evaluate(dt=>{const p=director(dt);tick(performance.now());return p},1/fps)
+  const st=await page.evaluate(dt=>{const p=director(dt);tick(performance.now());const c=window.__campus,g=c.escape&&c.escape.ghost;return{p,caught:c.escape?c.escape.caught:0,at:[c.deck,+c.x.toFixed(1),+c.z.toFixed(1)],ghost:g&&[+g.x.toFixed(1),+g.z.toFixed(1),g.mode]}},1/fps)
+  if(st.caught!==caught||process.env.TRACE&&count%6===0&&/dash|flee|toSideGate/.test(st.p))console.log(`${(count/fps).toFixed(1)} s ${st.p} caught ${st.caught} at ${st.at} ghost ${st.ghost}`)
+  caught=st.caught;phase=st.p
   if(!every||count%every===0){
    await page.screenshot({path:path.join(frames,String(kept++).padStart(6,'0')+'.jpg'),type:'jpeg',quality:92})
   }

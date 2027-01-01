@@ -31,9 +31,21 @@ window.bot=(()=>{
  let path=null,at=0,target=null,idle=0,careful=0
  const turn=(from,to,most)=>{const diff=Math.atan2(Math.sin(to-from),Math.cos(to-from));return from+Math.max(-most,Math.min(most,diff))}
  const reach=(i,radius)=>path[i][2]===deck&&Math.hypot(path[i][0]-x,path[i][1]-z)<radius
+ // True when the player can walk from where it stands to (tx,tz) in a straight line on this deck.
+ const clear=(tx,tz)=>{
+  const far=Math.hypot(tx-x,tz-z),n=Math.ceil(far/.2);let a=active,u=x,v=z
+  for(let i=1;i<=n;i++){
+   const nu=x+(tx-x)*i/n,nv=z+(tz-z)*i/n,r=walker.resolve(deck,a,u,v,nu,nv)
+   if(!r||r.deck!==deck||!escape.allowed(deck,nu,nv))return false
+   a=r.active;u=nu;v=nv
+  }
+  return true
+ }
  return {
   // Plans a route to the first place where goal(deck,x,z) holds.
   go(goal){target=goal;path=route(goal);at=0;idle=0;careful=0;return path?path.length:0},
+  // Hold Shift while walking.
+  run:false,
   get walking(){return !!path},
   stop(){path=null;keys={}},
   // Call once per frame before the frame runs. Returns true on arrival.
@@ -51,11 +63,16 @@ window.bot=(()=>{
    careful-=dt
    if(idle>.6&&careful<=0)careful=4
    if(idle>3){path=route(target);at=0;idle=0;careful=5;if(!path)return true}
-   const [tx,tz]=path[Math.min(path.length-1,at+(careful>0?0:3))]
+   // Where the way is open it walks straight at the farthest node it can
+   // reach in a line, as a person cuts across a courtyard.
+   let aim=-1
+   if(careful<=0)for(let j=Math.min(path.length-1,at+60);j>=at;j--)if(path[j][2]===deck&&clear(path[j][0],path[j][1])){aim=j;break}
+   if(aim>at){at=aim;idle=0}
+   const [tx,tz]=path[aim>=0?aim:Math.min(path.length-1,at+(careful>0?0:3))]
    const want=Math.atan2(x-tx,z-tz),off=Math.abs(Math.atan2(Math.sin(want-yaw),Math.cos(want-yaw)))
    yaw=turn(yaw,want,dt*(careful>0?8:3.4));pitch+=(0-pitch)*Math.min(1,dt*3)
    // Stand still while facing the wrong way, as a person turning would.
-   keys=off<(careful>0?.25:1.1)?{KeyW:true}:{}
+   keys=off<(careful>0?.25:1.1)?(this.run?{KeyW:true,ShiftLeft:true}:{KeyW:true}):{}
    return false
   },
   look(toYaw,toPitch,dt){yaw=turn(yaw,toYaw,dt*1.6);pitch+=(toPitch-pitch)*Math.min(1,dt*2.5)},

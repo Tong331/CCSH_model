@@ -37,6 +37,7 @@ import {buildPassages} from './routes/passages.js'
 import {buildViewList} from './controls/tour-views.js'
 import {buildFinalize} from './core/finalize.js'
 import {runIntro} from './game/intro.js'
+import {createBroadcast} from './game/broadcast.js'
 import {createEscape,startView} from './game/escape.js'
 
 // ?game=1 starts the night escape; without it the page is the free tour.
@@ -56,19 +57,23 @@ const {gate,deckBox,front,upperSteps}=buildFrontage({box,block,X,scene,Z,light,s
 const {apron,goals,elevation,fieldX,fieldZ,straightWest,radius,trackBand,straightEast,stadium,courtCenters,fieldW,sideHalf,shortGap,pz,courtHalf,terrace,grade,drop,fieldD,track,laneCount,laneWidth,outerMargin,sx0,sx1,tangent,px}=buildCourt({deckBox,scene,front,light,box,white,block,plazaHeight:(x,z)=>plazaHeight(x,z),metal,stone})
 const {plazaHeight,apronBeds,L}=buildLibrary({finish,cube,box,walls,glass,white,metal,cream,scene,stone,light,terrace,block,slopingRun,rampStart,rampEnd})
 const {parking,foliage,crown,branch}=buildLandscape({box,batches,finish,block,grade,scene,light})
-// The game gate starts open. sealGate() raises a blank wall inside the
-// opening and adds its collision; the intro calls it after a delay.
+// In the game the main gate is shut and chained for the night.
 let gateSealed=false,sealGate=null
 if(game){
- const wall=new T.Mesh(new T.BoxGeometry(19.2,3.5,.5),new T.MeshStandardMaterial({color:0x635f55,roughness:.9}))
- wall.position.set(gate,1.75,57.3);wall.visible=false;wall.castShadow=wall.receiveShadow=true
- scene.add(wall)
+ const bars=new T.Group(),iron=new T.MeshStandardMaterial({color:0x958968,roughness:.7}),rail=new T.MeshStandardMaterial({color:0x3a3d40,roughness:.6})
+ const add=(material,w,h,d,u,y,v)=>{const b=new T.Mesh(new T.BoxGeometry(w,h,d),material);b.position.set(gate+u,y,v);b.castShadow=true;bars.add(b)}
+ for(let i=-12;i<=12;i++)add(iron,.032,2.95,.045,i*.18,1.475,58)
+ for(const y of [.2,.62,1.73,2.92])add(rail,4.5,.065,.12,0,y,58)
+ // Chain and padlock across the middle.
+ add(rail,.62,.05,.06,0,1.14,57.9);add(rail,.05,.2,.06,-.3,1.06,57.9);add(rail,.05,.2,.06,.3,1.06,57.9)
+ add(new T.MeshStandardMaterial({color:0xd9b44c,roughness:.4}),.13,.17,.07,0,1.02,57.86)
+ scene.add(bars);bars.updateMatrixWorld(true)
  sealGate=()=>{
   if(gateSealed)return
-  gateSealed=wall.visible=true
-  block(gate,57.3,19.2,.5)
-  r.shadowMap.needsUpdate=true
+  gateSealed=true
+  block(gate,58,4.7,.12)
  }
+ sealGate()
 }
 let deck=0,active=null
 const routeHint=document.querySelector('#routeHint')
@@ -142,7 +147,12 @@ const nav=input.view
 const walker=navigation({shutter,westShift,hitsHall,wings,lowGallery,walls,elevation})
 function free(u,v){return walker.resolve(deck,active,x,z,u,v)!==null}
 const startIndex=views.findIndex(v=>v[0]===startView)
-const escape=game?createEscape({scene,gate,gateSealed:()=>gateSealed,height:(level,u,v)=>walker.height(level,null,u,v),
+const quick=new URLSearchParams(location.search).has('quick')
+const broadcast=game?createBroadcast({quick}):null
+const escape=game?createEscape({scene,gate,audio:broadcast,height:(level,u,v)=>walker.height(level,null,u,v),
+ // The instructor walks the ground floor under the same rules as the player.
+ canWalk:(a,b,u,v)=>!!walker.resolve(0,null,a,b,u,v)&&escape.allowed(0,u,v),
+ getYaw:()=>yaw,setLook(toYaw,toPitch){yaw=toYaw;pitch=toPitch},
  respawn(){goToView(startIndex);keys={};jumpTime=-1;previousFrame=undefined},
  lock(value){locked=value;if(value){keys={};jumpTime=-1}}}):null
 function capturePhoto(){
@@ -323,7 +333,6 @@ if(game){
  goToView(startIndex)
  window.__campus.escape=escape.state
  const restPitch=pitch
- window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch,sealGate},
-  {quick:new URLSearchParams(location.search).has('quick')})
+ window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch},{quick,broadcast})
 }
 requestAnimationFrame(frame)
