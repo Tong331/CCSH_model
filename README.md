@@ -1,10 +1,23 @@
-# 臺南家齊高中 3D 校園漫遊
+# 臺南家齊高中 3D 校園漫遊 · 夜間逃脫版
 
-**[開啟校園漫遊](https://timcsy.github.io/CCSH_model/)**　·　[建模進度](docs/建模進度.md)　·　[部署狀態](https://github.com/timcsy/CCSH_model/actions/workflows/pages.yml)
+**[開啟校園漫遊](https://tong331.github.io/CCSH_model/)**　·　**[開始逃脫](https://tong331.github.io/CCSH_model/?game=1)**　·　[玩法規劃](knowledge/plan.md)　·　[建模進度](docs/建模進度.md)　·　[部署狀態](https://github.com/Tong331/CCSH_model/actions/workflows/pages.yml)
+
+> 本專案 fork 自 [timcsy/CCSH_model](https://github.com/timcsy/CCSH_model)。校園模型、路線與建模文件來自上游（同步至 2026-12-20），本 fork 在其上加入夜間場景與遊戲玩法，見[與上游的差異](#與上游的差異)。
 
 用手機或電腦瀏覽器就能逛校園。可以從健康路校門穿過穿堂到操場，也可以切換鳥瞰，從上方看忠孝樓、仁愛樓、信義樓和圖書館的相對位置。模型用 Three.js 建立，開啟網頁不需要安裝 Blender。
 
 校園輪廓參考校方地圖和衛星影像，局部空間再依實拍影片修正。**目前只有部分樓層和室內路線開放**。尺寸、通道終點和階數包含估算，請勿用於現場導航或無障礙動線判斷。
+
+## 與上游的差異
+
+| 功能 | 狀態 | 說明 |
+| --- | --- | --- |
+| 夜間場景 | 已完成 | 天空、霧色和環境光改為夜間配色，含星點與月光暈。 |
+| 跳躍 | 已完成 | 步行時按空白鍵起跳，落回目前地面或樓梯高度。鳥瞰和高處觀察點不跳。 |
+| 照片傳送門 | 原型 | 按 F 拍下眼前位置，走到別處按 E 把照片立在面前。照片裡是拍攝地點的即時畫面，走進去就回到拍攝點。一次只有一個入口。 |
+| 靈異校園逃脫 | 開發中 | 晚自習醒來、校門消失、兩段廣播的開場已可玩。鬼教官巡查、謎題和逃脫流程尚未實作，見[玩法規劃](knowledge/plan.md)。 |
+
+在網址後加上 `?game=1`，或在電腦版操作提示列點「開始逃脫」，會從開場進入逃脫模式。不加參數則是原本的自由漫遊。
 
 ## 第一次逛，從這三條路開始
 
@@ -26,12 +39,16 @@
 | 行走 | 左下搖桿控制方向和速度，放開停步 | WASD 或方向鍵，按住 Shift 快走 |
 | 環顧 | 單指拖曳場景 | 滑鼠拖曳 |
 | 步行時看細節 | 雙指縮放 1–4 倍，點「重設縮放」復原 | 靠近想看的位置 |
+| 跳躍 | 尚無按鈕 | 空白鍵 |
+| 照片傳送門 | 尚無按鈕 | F 拍攝，E 放置，右鍵收回手上的照片 |
 | 切換鳥瞰 | 點「鳥瞰」 | 按 M 或點「鳥瞰」 |
 | 鳥瞰平移與縮放 | 單指拖曳，雙指縮放 1–16 倍，也可同時平移 | 拖曳平移，滾輪縮放 |
 
 鳥瞰可切換正俯視與斜視、隱藏樓名，或用「重設鳥瞰」回到全校範圍。
 
-## 目前進度
+## 校園模型進度（上游）
+
+以下是上游截至 2026-12-20 的建模紀錄，本 fork 沒有改動校園幾何。
 
 截至 2026-12-19，模型修到[第 277 批](docs/建模進度.md)，仁愛樓二、三樓已平接信義樓與教資中心，北端共用四樓的斜轉角，仁愛樓與信義樓各自的三、四樓共用走廊配置。信義樓二至四樓已對齊主走廊、操場側邊線和仁愛樓轉角，二樓保留坡道與短階。信義樓操場側外牆已依實拍校正圓窗、樓板邊緣和屋頂輪廓。二至四樓從水槽到東側圓窗的外廊維持直線，至仁愛樓才斜轉。四樓可查看[仁愛樓四樓轉角柱與斜向平台](docs/20261219-第266批仁愛樓四樓轉角柱與斜向平台.md)。頁面上的 v0.43 是早期版本標記，批次編號用來追蹤後續影片比對。
 
@@ -51,7 +68,7 @@
 
 ## 本機開發與發布
 
-準備 Node.js 24 和 Google Chrome。從專案根目錄執行以下指令。
+準備 Node.js 和 Google Chrome。CI 使用 Node.js 24，本機以 Node.js 22.17 實測建置與測試皆通過。從專案根目錄執行以下指令。
 
 ```sh
 npm ci
@@ -59,8 +76,9 @@ npm run build:pages
 npm test
 ```
 
-用 Chrome 開啟 `dist/index.html` 預覽。修改程式後用 `npm run build` 更新根目錄的 `campus.js`，要同步更新 `dist/` 則執行 `npm run build:pages`。測試涵蓋樓梯高度、碰撞、路線、廣場、跑道與模擬手機手勢。實景相似度仍需逐段對照影片。
+用 Chrome 開啟 `dist/index.html` 預覽。修改程式後用 `npm run build` 更新根目錄的 `campus.js`，要同步更新 `dist/` 則執行 `npm run build:pages`。測試涵蓋樓梯高度、碰撞、路線、廣場、跑道與模擬手機手勢，以及本 fork 的傳送門、跳躍和逃脫開場（[tests/portal.cjs](tests/portal.cjs)、[tests/intro.cjs](tests/intro.cjs)）。開場測試用 `?game=1&quick` 略過語音並加速字幕。實景相似度仍需逐段對照影片。
 
+- [src/game/intro.js](src/game/intro.js) 是逃脫開場流程，[src/game/broadcast.js](src/game/broadcast.js) 負責廣播字幕、語音與雜訊。傳送門、跳躍和遊戲模式的接線在 [src/main.js](src/main.js)。
 - [src/main.js](src/main.js) 整合場景和視角，[src/controls/gestures.js](src/controls/gestures.js) 處理觸控與鳥瞰。
 - [src/buildings/zhongxiao/west-stair.js](src/buildings/zhongxiao/west-stair.js) 和 [src/buildings/zhongxiao/white-passage.js](src/buildings/zhongxiao/white-passage.js) 定義西棟雙梯、平台與走廊。[data/campus.json](data/campus.json) 記錄校園配置。
 - 新素材放在本機 `references/inbox/`。原片、照片和私人比對頁不隨網站發布，公開文件裡的素材編號可用來對照原始工作區。
