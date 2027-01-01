@@ -2,36 +2,58 @@ import * as T from 'three'
 import {createInstructor} from './instructor.js'
 
 // Night escape rules: the play area, the story beat at the school gate, the
-// key, the locked side gate and the instructor. main.js owns the walker; this
-// module is told where the player is each frame and answers with what happened.
+// trail of clues to the key, the locked side gate and the instructors.
+// main.js owns the walker; this module is told where the player is each frame
+// and answers with what happened.
 //
-// Story: the player wakes up and only wants to go home. At the main gate they
-// find it chained. The instructor appears behind them, a broadcast says no
-// instructor is on duty tonight, and the chase begins. From then on the key
-// upstairs and the side gate are the way out.
+// Story: the player wakes up and only wants to go home. The main gate is
+// chained, and a tag on the lock says the duty instructor keeps the spare
+// side-gate key. An instructor appears, a broadcast says no instructor is on
+// duty tonight, and the chase begins. The tag leads to the duty roster on the
+// court, the roster to the logbook upstairs, the logbook to the key box.
 
 export const startView='信義樓 · 二樓教室門口'
-// 教資中心 upper corridor, north end.
+// Key box at the north end of the 教資中心 top corridor.
 export const keySpot={deck:3,x:12.9,z:-51.2}
 // Sliding side gate in the south-west corner (src/environment/west-gate.js).
 export const sideGate={x:-46.1,z:54.2,half:2.3}
-// The instructor walks this loop on the sports court once the chase is lost.
-export const patrol=[[-22,-10],[34,-10],[34,20],[-22,20]]
-// headStart: seconds he stays rooted after the gate scene, so the player can get past him.
-export const rules={patrolSpeed:3.2,chaseSpeed:6.4,hearRun:36,see:9,lose:48,catch:1.25,headStart:1.5}
+// Where the clues are read. The board stands east of the court, the logbook
+// in the 信義樓 third-floor corridor.
+export const clues={board:{deck:0,x:40,z:6},book:{deck:2,x:-6,z:-27.9}}
+// One instructor per zone. `loop` routes go round; the others walk to the end
+// and back. `hear` is how far running carries, `pace` scales his patrol speed,
+// `home` is the point he is sent to after catching the player.
+export const routes=[
+ {name:'court',deck:0,loop:true,hear:34,pace:1,home:2,points:[[-30,-6],[34,-6],[34,22],[-30,22]]},
+ {name:'hall',deck:2,loop:false,hear:18,pace:.6,home:1,points:[[-22,-27.9],[40,-27.9]]},
+ {name:'guard',deck:0,loop:false,hear:22,pace:1,home:0,points:[[-46.5,51],[-46.5,32],[-14,32]]}
+]
+export const patrol=routes[0].points
+// see/cone: he sees that far ahead, inside a cone whose half-angle has this
+// cosine, when nothing is in the way. near: he notices anyone this close,
+// whichever way he faces. alert: speed-up once the key has been taken.
+// headStart: seconds he stays rooted after the gate scene.
+export const rules={patrolSpeed:3.2,chaseSpeed:6.4,alert:1.15,see:16,cone:.5,near:4,lose:48,catch:1.25,headStart:1.5,reach:1.7}
 export const story={
  home:'時間很晚了。去校門口，回家。',
  locked:'校門鎖住了。',
+ tag:'鎖上掛著一張牌子：\n「側門備用鑰匙由值星教官保管。\n　值星表公告於操場東側公佈欄。」',
  teacher:'同學，這麼晚了，怎麼還在學校？',
  broadcast:'請注意，本校今日並未安排任何教官值勤。',
  threat:'……於走廊奔跑者，格殺勿論。',
  run:'快跑！',
- flee:'甩開教官，找到鑰匙，從側門離開',
- hint:'鑰匙應該收在教資中心樓上。側門在操場西南角。',
+ flee:'甩開教官，去操場東側的公佈欄看值星表',
+ board:'值星表\n本週值星教官：■■■（名字被塗黑了）\n值星簿置於信義樓三樓走廊值星台。',
+ toBook:'到信義樓三樓走廊找值星簿',
+ book:'值星簿\n22:40　巡查完畢。側門鑰匙放回教資中心四樓鑰匙箱，密碼 1218。\n往後每一行都只寫著同一句話：\n不准奔跑。不准奔跑。不准奔跑。',
+ toBox:'到教資中心四樓走廊盡頭開鑰匙箱（密碼 1218）',
+ boxLocked:'鑰匙箱上有密碼鎖。不知道密碼。',
+ boxOpen:'輸入 1218，鑰匙箱開了。裡面是一把生鏽的鑰匙，吊牌寫著「側門」。',
+ alarm:'各值勤教官請注意：有學生尚未離校。',
  carry:'帶著鑰匙，到操場西南角的側門'
 }
 // Seconds into the gate scene at which each beat happens.
-export const scene={turn:1.6,teacher:3,chime:6.4,broadcast:7.6,threat:11.8,flee:14.6}
+export const scene={turn:5,teacher:6.4,chime:9.8,broadcast:11,threat:15.2,flee:18}
 
 // The play area: 信義樓 and 教資中心 upstairs, the court, the arcade along its
 // south edge, the entrance hall out to the main gate and the passage to the
@@ -56,23 +78,31 @@ body #subtitle.teacher:before{content:"教官　"}
 #danger{position:fixed;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 160px 40px #b3160f;opacity:0;transition:opacity .3s}
 #danger.chase{opacity:.75}
 #danger.caught{opacity:1;background:#3a0503e6;transition:none}
+#note{position:fixed;z-index:7;left:50%;bottom:calc(178px + env(safe-area-inset-bottom));transform:translateX(-50%) rotate(-.6deg);max-width:min(520px,84vw);padding:16px 22px;background:#e9e2cc;color:#2b2a24;border-radius:3px;box-shadow:0 8px 30px #000a;font:15px/1.8 "Noto Serif TC",serif;white-space:pre-line;pointer-events:none;opacity:0;transition:opacity .3s}
+#note.show{opacity:1}
 #gameEnd{position:fixed;inset:0;z-index:9;display:grid;place-items:center;background:#030807f2;color:#dfeee9;text-align:center}
 #gameEnd h1{font:600 28px system-ui;letter-spacing:6px;margin:0 0 12px}
 #gameEnd p{color:#9fbab3;margin:0 0 26px;line-height:1.8}
 #gameEnd button{background:#c6efbc;color:#163d34;padding:12px 26px;font-size:16px;min-height:44px}
 `
 
-export function createEscape({scene:world,height,respawn,lock,gate,canWalk,getYaw,setLook,audio}){
+export function createEscape({scene:world,height,respawn,lock,gate,canWalk,getYaw,setLook,audio,sound}){
  const allowed=playArea(gate)
  document.head.append(Object.assign(document.createElement('style'),{textContent:style}))
  const el=(id)=>{const e=document.createElement('div');e.id=id;document.body.append(e);return e}
- const notice=el('notice'),danger=el('danger')
+ const notice=el('notice'),danger=el('danger'),paper=el('note')
  // phase: sleep (opening still running) → home → scene (at the gate) → flee.
- const state={phase:'sleep',started:false,hasKey:false,escaped:false,caught:0,seconds:0,sceneTime:0,objective:'',
-  ghost:{x:gate-7.6,z:49.5,mode:'hidden',target:0}}
- let noticeTimer=0,gateTold=-9,beat=0,turnFrom=0,turnTo=0,blocked=0,hintAt=0,stopNoise=null,rooted=0
+ // clue: 0 nothing, 1 tag on the lock, 2 duty roster, 3 logbook (knows the code).
+ const zombies=routes.map((route,i)=>({name:route.name,deck:route.deck,x:route.points[0][0],z:route.points[0][1],mode:'hidden',target:1,dir:1,heading:0,blocked:0}))
+ zombies[0].x=gate-7.6;zombies[0].z=49.5
+ const quiet={zombie:null,chase:false,static:false}
+ const state={phase:'sleep',started:false,clue:0,hasKey:false,alert:false,escaped:false,caught:0,seconds:0,sceneTime:0,objective:'',note:'',
+  zombies,ghost:zombies[0],audio:quiet}
+ let noticeTimer=0,noteTimer=0,lineTimer=0,gateTold=-9,boxTold=-9,beat=0,turnFrom=0,turnTo=0,rooted=0,hissing=false
 
  function say(text,seconds=3.5){notice.textContent=text;notice.classList.add('show');noticeTimer=seconds}
+ // A sheet of paper the player reads while the game keeps running.
+ function note(text,seconds=9){state.note=text;paper.textContent=text;paper.classList.add('show');noteTimer=seconds;sound?.event('paper')}
  function objective(text){
   state.objective=text
   let o=document.querySelector('#objective')
@@ -100,134 +130,203 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,getYa
  for(const deck of [1,2,3])wall(44.35,height(deck,43.5,-27.8)-.1,-27.6,.4,3.2,5)
  wall(-46.5,height(1,-46.5,-16.5)-.1,-15.25,4,3.2,.4)
 
- // The key: a ring and a shaft, slowly turning inside a faint glow.
- const key=new T.Group(),gold=new T.MeshBasicMaterial({color:0xffd56a})
- const ring=new T.Mesh(new T.TorusGeometry(.09,.025,8,20),gold);ring.position.y=.12
- const shaft=new T.Mesh(new T.BoxGeometry(.035,.24,.03),gold);shaft.position.y=-.08
- const tooth=new T.Mesh(new T.BoxGeometry(.09,.035,.03),gold);tooth.position.set(.045,-.17,0)
- const glow=new T.Mesh(new T.SphereGeometry(.2,16,12),new T.MeshBasicMaterial({color:0xffd56a,transparent:true,opacity:.28,depthWrite:false}))
- // Large enough to read from the far end of the corridor, with a lamp so the
- // walls around it catch the light. It only appears once the chase has begun.
- const lamp=new T.PointLight(0xffc860,0,9,1.6)
- key.add(ring,shaft,tooth,glow,lamp);key.scale.setScalar(2.2)
- const keyY=height(keySpot.deck,keySpot.x,keySpot.z)+1.05
- key.position.set(keySpot.x,keyY,keySpot.z);key.visible=false;world.add(key);key.updateMatrixWorld(true)
+ // Props for the clues. Unlit materials, so they read in the dark.
+ const flat=color=>new T.MeshBasicMaterial({color})
+ const box=(parent,w,h,d,x,y,z,color)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),flat(color));m.position.set(x,y,z);parent.add(m);return m}
+ function prop(spot,turn,build){
+  const g=new T.Group();build(g)
+  g.position.set(spot.x,height(spot.deck,spot.x,spot.z),spot.z);g.rotation.y=turn;world.add(g);g.updateMatrixWorld(true);return g
+ }
+ // Notice board: two posts, a green panel under a small roof, one pale sheet.
+ prop({...clues.board,x:clues.board.x+1.1},-Math.PI/2,g=>{
+  box(g,.1,2.3,.1,-1.05,1.15,0,0x4a4f55);box(g,.1,2.3,.1,1.05,1.15,0,0x4a4f55)
+  box(g,2.3,.1,.5,0,2.32,.1,0x3a3f45);box(g,2.1,1.25,.06,0,1.45,0,0x1f4a3c)
+  box(g,.62,.84,.02,-.2,1.45,.04,0xe9e2cc);box(g,.4,.3,.02,.62,1.66,.04,0xc9c2a8);box(g,.4,.3,.02,.62,1.2,.04,0xb8c4c0)
+  for(let i=0;i<6;i++)box(g,.46,.025,.02,-.2,1.72-i*.1,.055,0x55524a)
+ })
+ // Duty desk: a lectern with the logbook lying open and a dim red lamp.
+ prop({...clues.book,z:clues.book.z-.75},0,g=>{
+  box(g,.7,.95,.45,0,.475,0,0x5b4632);box(g,.8,.05,.55,0,.98,0,0x6d5540)
+  box(g,.27,.03,.38,-.14,1.02,0,0xe9e2cc);box(g,.27,.03,.38,.14,1.02,0,0xddd5bd);box(g,.015,.035,.38,0,1.022,0,0x6b2a22)
+  box(g,.06,.06,.06,.32,1.04,-.2,0xd8453a)
+ })
+ // Key box: a grey cabinet on the end wall with a keypad.
+ const led=prop({...keySpot,z:keySpot.z-.85},0,g=>{
+  box(g,.5,.62,.16,0,1.4,0,0x6e757a);box(g,.42,.54,.02,0,1.4,.085,0x8a9197)
+  box(g,.13,.17,.02,.1,1.36,.1,0x22272b);g.userData.led=box(g,.03,.03,.02,.1,1.5,.1,0xd8453a)
+ }).userData.led
 
- // The zombie instructor (src/game/instructor.js), a little larger than life.
- const instructor=createInstructor(),figure=instructor.figure
- figure.scale.setScalar(1.15);figure.visible=false;world.add(figure)
- function placeFigure(){const g=state.ghost;figure.position.set(g.x,height(0,g.x,g.z),g.z);figure.updateMatrixWorld(true)}
- placeFigure()
+ // The zombie instructors (src/game/instructor.js), a little larger than life.
+ const bodies=zombies.map((zb,i)=>{const made=createInstructor();made.figure.scale.setScalar([1.15,1.08,1.22][i]);made.figure.visible=false;world.add(made.figure);return made})
+ function place(i){const zb=zombies[i],f=bodies[i].figure;f.visible=zb.mode!=='hidden';f.rotation.y=zb.heading;f.position.set(zb.x,height(zb.deck,zb.x,zb.z),zb.z);f.updateMatrixWorld(true)}
+ zombies.forEach((zb,i)=>place(i))
+ function deploy(i,point){
+  const zb=zombies[i],route=routes[i]
+  zb.mode='patrol';zb.x=route.points[point][0];zb.z=route.points[point][1];zb.blocked=0
+  zb.dir=point===route.points.length-1&&!route.loop?-1:1;zb.target=route.loop?(point+1)%route.points.length:point+zb.dir
+  place(i)
+ }
 
  function begin(){
   state.started=true;state.phase='home'
   objective(story.home)
  }
  function startFlee(){
-  state.phase='flee';subtitle('');stopNoise?.();stopNoise=null
-  key.visible=true;lamp.intensity=6
-  figure.visible=true;state.ghost.mode='chase';blocked=0;rooted=rules.headStart
-  objective(story.flee);say(story.run,3);hintAt=state.seconds+12
+  state.phase='flee';subtitle('');hissing=false;state.clue=Math.max(state.clue,1)
+  zombies[0].mode='chase';zombies[0].blocked=0;rooted=rules.headStart
+  deploy(1,1)
+  objective(story.flee);say(story.run,3);sound?.event('sting')
   lock(false)
  }
- // Jumps past the gate scene with the instructor on patrol. For tests.
+ // Jumps past the gate scene with the instructors on patrol. For tests.
  function skipStory(){
-  startFlee();rooted=0;const g=state.ghost;g.mode='patrol';g.x=patrol[0][0];g.z=patrol[0][1];g.target=1;placeFigure()
+  startFlee();rooted=0;deploy(0,0)
  }
  function finish(way){
-  state.escaped=way;lock(true)
+  state.escaped=way;state.audio=quiet;lock(true);sound?.event('escape')
   danger.className=''
   const end=el('gameEnd'),t=Math.round(state.seconds)
   end.innerHTML=`<div><h1>逃出校園</h1><p>側門在身後關上，街燈還亮著。<br>用時 ${Math.floor(t/60)} 分 ${t%60} 秒　·　被抓到 ${state.caught} 次</p><button id="gameAgain">再玩一次</button></div>`
   end.querySelector('button').onclick=()=>location.reload()
  }
- // Moves the instructor toward a point. With `solid` he obeys walls and
+ // Moves an instructor toward a point. With `solid` he obeys walls and
  // slides along them; returns 'arrived', 'moved' or 'blocked'.
- function moveGhost(dt,tx,tz,speed,solid){
-  const g=state.ghost,dx=tx-g.x,dz=tz-g.z,far=Math.hypot(dx,dz),stride=Math.min(far,speed*dt)
+ function moveZombie(zb,dt,tx,tz,speed,solid){
+  const dx=tx-zb.x,dz=tz-zb.z,far=Math.hypot(dx,dz),stride=Math.min(far,speed*dt)
   if(far<1e-6)return 'arrived'
-  figure.rotation.y=Math.atan2(dx,dz)
-  const ux=g.x+dx/far*stride,uz=g.z+dz/far*stride
-  if(!solid||canWalk(g.x,g.z,ux,uz)){g.x=ux;g.z=uz}
-  else if(Math.abs(dx)>.05&&canWalk(g.x,g.z,g.x+Math.sign(dx)*stride,g.z))g.x+=Math.sign(dx)*stride
-  else if(Math.abs(dz)>.05&&canWalk(g.x,g.z,g.x,g.z+Math.sign(dz)*stride))g.z+=Math.sign(dz)*stride
+  zb.heading=Math.atan2(dx,dz)
+  const ux=zb.x+dx/far*stride,uz=zb.z+dz/far*stride,free=(u,v)=>canWalk(zb.deck,zb.x,zb.z,u,v)
+  if(!solid||free(ux,uz)){zb.x=ux;zb.z=uz}
+  else if(Math.abs(dx)>.05&&free(zb.x+Math.sign(dx)*stride,zb.z))zb.x+=Math.sign(dx)*stride
+  else if(Math.abs(dz)>.05&&free(zb.x,zb.z+Math.sign(dz)*stride))zb.z+=Math.sign(dz)*stride
   else return 'blocked'
   return far<=stride?'arrived':'moved'
+ }
+ // Nothing solid between him and the player, checked a metre at a time.
+ function inSight(zb,x,z,far){
+  const n=Math.ceil(far);let u=zb.x,v=zb.z
+  for(let i=1;i<=n;i++){const nu=zb.x+(x-zb.x)*i/n,nv=zb.z+(z-zb.z)*i/n;if(!canWalk(zb.deck,u,v,nu,nv))return false;u=nu;v=nv}
+  return true
+ }
+ // One patrol step along route i. Works on any object shaped like a zombie,
+ // so a planner can run copies of them forward in time.
+ function stroll(i,zb,dt,fast=1){
+  const [tx,tz]=routes[i].points[zb.target],n=routes[i].points.length
+  if(moveZombie(zb,dt,tx,tz,rules.patrolSpeed*routes[i].pace*fast,false)!=='arrived')return
+  if(routes[i].loop)zb.target=(zb.target+1)%n
+  else{if(zb.target+zb.dir<0||zb.target+zb.dir>=n)zb.dir=-zb.dir;zb.target+=zb.dir}
+ }
+ // Whether instructor i, standing as zb does, notices someone at (x,z):
+ // 'hear', 'see' or false. `wider` adds metres to his senses, for planning with a margin.
+ function notices(i,zb,x,z,deck,running,wider=0){
+  const far=Math.hypot(x-zb.x,z-zb.z)
+  if(deck!==zb.deck)return false
+  if(running&&far<routes[i].hear+wider)return 'hear'
+  if(far<rules.near+wider)return 'see'
+  if(far>=rules.see+wider)return false
+  const ahead=(Math.sin(zb.heading)*(x-zb.x)+Math.cos(zb.heading)*(z-zb.z))/far
+  return ahead>rules.cone-wider*.05&&inSight(zb,x,z,far)?'see':false
  }
 
  // The scene at the main gate, driven by game time so it can be stepped.
  function playScene(dt,x,z,time){
-  const t=state.sceneTime+=dt,g=state.ghost
+  const t=state.sceneTime+=dt,g=zombies[0]
   const once=(n,at,run)=>{if(beat===n&&t>=at){beat++;run()}}
   once(0,0,()=>{
-   lock(true);say(story.locked,3)
-   g.mode='stand';figure.visible=true;figure.rotation.y=Math.atan2(x-g.x,z-g.z)
+   lock(true);say(story.locked,3);sound?.event('lock');note(story.tag,scene.turn-.4);state.clue=1
+   g.mode='stand';g.heading=Math.atan2(x-g.x,z-g.z)
    turnFrom=getYaw();turnTo=Math.atan2(x-g.x,z-g.z)
   })
-  // Turn around: something is standing in the hall.
+  // Turn around: someone is standing in the yard.
   if(t>=scene.turn){
    const k=Math.min(1,(t-scene.turn)/1.2),ease=k*k*(3-2*k),diff=Math.atan2(Math.sin(turnTo-turnFrom),Math.cos(turnTo-turnFrom))
    setLook(turnFrom+diff*ease,.03)
   }
   once(1,scene.teacher,()=>{subtitle(story.teacher,'teacher');audio?.speak(story.teacher,{pitch:.6,rate:.85})})
-  once(2,scene.chime,()=>{subtitle('');audio?.chime()})
+  once(2,scene.chime,()=>{subtitle('');sound?.event('chime')})
   once(3,scene.broadcast,()=>{subtitle(story.broadcast,'broadcast');audio?.speak(story.broadcast,{pitch:1,rate:1})})
-  once(4,scene.threat,()=>{subtitle(story.threat,'threat');stopNoise=audio?.noise(.09)||null;audio?.speak(story.threat,{pitch:.2,rate:.7})})
+  once(4,scene.threat,()=>{subtitle(story.threat,'threat');hissing=true;sound?.event('sting');audio?.speak(story.threat,{pitch:.2,rate:.7})})
   once(5,scene.flee,startFlee)
   // He sways on the spot, then leans in as the threat is spoken.
-  instructor.animate(dt,t>=scene.threat?1.4:.35,t>=scene.threat,time)
-  placeFigure()
+  bodies[0].animate(dt,t>=scene.threat?1.4:.35,t>=scene.threat,time)
+  place(0)
+ }
+ // What the sound engine needs: the nearest instructor and where he is.
+ function listen(x,z,deck){
+  let best=null
+  zombies.forEach(zb=>{
+   if(zb.mode==='hidden'||t0(zb))return
+   const dist=Math.hypot(x-zb.x,z-zb.z)+Math.abs(deck-zb.deck)*14
+   if(!best||dist<best.dist){const yaw=getYaw();best={dist,pan:((zb.x-x)*Math.cos(yaw)-(zb.z-z)*Math.sin(yaw))/Math.max(1,Math.hypot(x-zb.x,z-zb.z)),chasing:zb.mode==='chase'}}
+  })
+  state.audio={zombie:best,chase:zombies.some(zb=>zb.mode==='chase'),static:hissing}
+ }
+ // He is silent until he has spoken.
+ const t0=zb=>zb.mode==='stand'&&state.sceneTime<scene.turn
+ function caughtBy(i){
+  state.caught++
+  zombies.forEach((zb,k)=>{if(zb.mode==='chase')zb.mode='patrol'})
+  deploy(i,routes[i].home)
+  danger.className='caught';setTimeout(()=>{danger.className=''},900);sound?.event('caught')
+  respawn();say('你在教室裡醒來。剛才那是夢嗎？',5)
  }
 
  // Called once per frame while the game is running.
  function update(dt,{x,z,deck,running,time}){
   if(noticeTimer>0&&(noticeTimer-=dt)<=0)notice.classList.remove('show')
+  if(noteTimer>0&&(noteTimer-=dt)<=0)paper.classList.remove('show')
+  if(lineTimer>0&&(lineTimer-=dt)<=0)subtitle('')
   if(!state.started||state.escaped)return
   state.seconds+=dt
   const atMainGate=deck===0&&z>55.6&&Math.abs(x-gate)<3.6
   const atSideGate=deck===0&&z>52.2&&Math.abs(x-sideGate.x)<sideGate.half+.4
+  const at=spot=>deck===spot.deck&&Math.hypot(x-spot.x,z-spot.z)<rules.reach
 
   if(state.phase==='home'){
    if(atMainGate){state.phase='scene';state.sceneTime=0;beat=0;playScene(0,x,z,time)}
-   else if(atSideGate&&state.seconds-gateTold>4){gateTold=state.seconds;say('側門也鎖著。')}
+   else if(atSideGate&&state.seconds-gateTold>4){gateTold=state.seconds;say('側門也鎖著。');sound?.event('lock')}
    return
   }
-  if(state.phase==='scene'){playScene(dt,x,z,time);return}
+  if(state.phase==='scene'){playScene(dt,x,z,time);listen(x,z,deck);return}
 
-  // The scene does not refresh matrices on its own, so moving objects do it here.
-  key.rotation.y+=dt*1.6;key.position.y=keyY+Math.sin(time*2)*.05;key.updateMatrixWorld(true)
-  const g=state.ghost,far=Math.hypot(x-g.x,z-g.z)
-  if(g.mode==='patrol'){
-   const [tx,tz]=patrol[g.target]
-   if(moveGhost(dt,tx,tz,rules.patrolSpeed,false)==='arrived')g.target=(g.target+1)%patrol.length
-   if(deck===0&&(far<rules.see||running&&far<rules.hearRun)){g.mode='chase';blocked=0;say(running?'他聽見你的腳步聲了。':'他看見你了。')}
-  }else{
-   if(deck!==0){g.mode='patrol';say('他沒有跟上樓。')}
-   else if(far>rules.lose){g.mode='patrol';say('他跟丟了。')}
-   else if(rooted>0){rooted-=dt;figure.rotation.y=Math.atan2(x-g.x,z-g.z)}
-   else{
-    blocked=moveGhost(dt,x,z,rules.chaseSpeed,true)==='blocked'?blocked+dt:0
-    if(blocked>1.5){g.mode='patrol';say('他被擋住了。')}
-    if(Math.hypot(x-g.x,z-g.z)<rules.catch){
-     state.caught++;g.mode='patrol';g.x=patrol[2][0];g.z=patrol[2][1];g.target=3
-     danger.className='caught';setTimeout(()=>{danger.className=''},900)
-     placeFigure();respawn();say('你在教室裡醒來。剛才那是夢嗎？',5)
-     return
+  const fast=state.alert?rules.alert:1
+  for(let i=0;i<zombies.length;i++){
+   const zb=zombies[i];if(zb.mode==='hidden')continue
+   const far=Math.hypot(x-zb.x,z-zb.z)
+   if(zb.mode==='patrol'){
+    stroll(i,zb,dt,fast)
+    const how=notices(i,zb,x,z,deck,running)
+    if(how){zb.mode='chase';zb.blocked=0;say(how==='hear'?'他聽見你的腳步聲了。':'他看見你了。');sound?.event('sting')}
+   }else{
+    if(deck!==zb.deck){zb.mode='patrol';say('他沒有跟過來。')}
+    else if(far>rules.lose){zb.mode='patrol';say('他跟丟了。')}
+    else if(i===0&&rooted>0){rooted-=dt;zb.heading=Math.atan2(x-zb.x,z-zb.z)}
+    else{
+     zb.blocked=moveZombie(zb,dt,x,z,rules.chaseSpeed*fast,true)==='blocked'?zb.blocked+dt:0
+     if(zb.blocked>1.5){zb.mode='patrol';say('他被擋住了。')}
+     if(Math.hypot(x-zb.x,z-zb.z)<rules.catch){caughtBy(i);state.audio=quiet;return}
     }
    }
+   bodies[i].animate(dt,i===0&&rooted>0?1.4:zb.mode==='chase'?rules.chaseSpeed:rules.patrolSpeed*routes[i].pace,zb.mode==='chase',time+i*1.7)
+   place(i)
   }
-  danger.className=g.mode==='chase'?'chase':''
-  instructor.animate(dt,rooted>0?1.4:g.mode==='chase'?rules.chaseSpeed:rules.patrolSpeed,g.mode==='chase',time)
-  placeFigure()
-  if(hintAt&&state.seconds>hintAt&&g.mode!=='chase'){hintAt=0;if(!state.hasKey)say(story.hint,7)}
+  danger.className=zombies.some(zb=>zb.mode==='chase')?'chase':''
+  listen(x,z,deck)
 
-  if(!state.hasKey&&deck===keySpot.deck&&Math.hypot(x-keySpot.x,z-keySpot.z)<1.3){
-   state.hasKey=true;key.visible=false;lamp.intensity=0
-   objective(story.carry)
-   say('撿到一把生鏽的鑰匙，吊牌上寫著「側門」。',5)
+  if(state.clue<2&&at(clues.board)){state.clue=2;note(story.board);objective(story.toBook)}
+  if(state.clue<3&&at(clues.book)){state.clue=3;note(story.book,11);if(!state.hasKey)objective(story.toBox)}
+  if(!state.hasKey&&at(keySpot)){
+   if(state.clue<3){if(state.seconds-boxTold>4){boxTold=state.seconds;say(story.boxLocked,4);sound?.event('lock')}}
+   else{
+    // Taking the key wakes the whole school: a guard walks the way to the side gate.
+    state.hasKey=true;state.alert=true;led.material.color.set(0x5fe07a)
+    objective(story.carry);say(story.boxOpen,6);sound?.event('pickup');sound?.event('chime')
+    subtitle(story.alarm,'broadcast');lineTimer=6;audio?.speak(story.alarm,{pitch:.5,rate:.8})
+    deploy(2,0)
+   }
   }
   if(atSideGate&&state.hasKey)finish('side')
-  else if((atSideGate||atMainGate)&&state.seconds-gateTold>4){gateTold=state.seconds;say(atSideGate?'側門鎖著。需要鑰匙。':story.locked)}
+  else if((atSideGate||atMainGate)&&state.seconds-gateTold>4){gateTold=state.seconds;say(atSideGate?'側門鎖著。需要鑰匙。':story.locked);sound?.event('lock')}
  }
- return {state,allowed,update,begin,skipStory,rules}
+ return {state,allowed,update,begin,skipStory,rules,routes,stroll,notices}
 }

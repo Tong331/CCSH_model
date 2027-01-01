@@ -38,6 +38,7 @@ import {buildViewList} from './controls/tour-views.js'
 import {buildFinalize} from './core/finalize.js'
 import {runIntro} from './game/intro.js'
 import {createBroadcast} from './game/broadcast.js'
+import {createSound} from './game/sound.js'
 import {createEscape,startView} from './game/escape.js'
 
 // ?game=1 starts the night escape; without it the page is the free tour.
@@ -149,9 +150,12 @@ function free(u,v){return walker.resolve(deck,active,x,z,u,v)!==null}
 const startIndex=views.findIndex(v=>v[0]===startView)
 const quick=new URLSearchParams(location.search).has('quick')
 const broadcast=game?createBroadcast({quick}):null
-const escape=game?createEscape({scene,gate,audio:broadcast,height:(level,u,v)=>walker.height(level,null,u,v),
- // The instructor walks the ground floor under the same rules as the player.
- canWalk:(a,b,u,v)=>!!walker.resolve(0,null,a,b,u,v)&&escape.allowed(0,u,v),
+// Browsers only start audio inside a user gesture, so every click or key tries again.
+const sound=game?createSound({quick}):null
+if(sound)for(const type of ['pointerdown','keydown','touchend'])addEventListener(type,()=>sound.unlock(),true)
+const escape=game?createEscape({scene,gate,audio:broadcast,sound,height:(level,u,v)=>walker.height(level,null,u,v),
+ // The instructors walk their floor under the same rules as the player.
+ canWalk:(level,a,b,u,v)=>{const to=walker.resolve(level,null,a,b,u,v);return !!to&&to.deck===level&&escape.allowed(level,u,v)},
  getYaw:()=>yaw,setLook(toYaw,toPitch){yaw=toYaw;pitch=toPitch},
  respawn(){goToView(startIndex);keys={};jumpTime=-1;previousFrame=undefined},
  lock(value){locked=value;if(value){keys={};jumpTime=-1}}}):null
@@ -220,6 +224,7 @@ function frame(now){
   if(!escape.state.started&&window.__campus.intro?.done)escape.begin()
   escape.update(dt,{x,z,deck,running:!topView&&!!(keys.ShiftLeft||keys.ShiftRight)&&!!(f||s),time:now/1000})
   if(escape.state.started&&!escape.state.escaped)previousFrame=undefined
+  sound.update(dt,{moving:!locked&&!topView&&jumpTime<0&&!!(f||s),running:!!(keys.ShiftLeft||keys.ShiftRight),...escape.state.audio})
  }
  const state=[shutter.closed,gateSealed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z,jumpTime].join(',')
  if((topView||(!f&&!s&&jumpTime<0))&&state===previousFrame){requestAnimationFrame(frame);return}
@@ -332,6 +337,7 @@ if(game){
  document.body.classList.add('game')
  goToView(startIndex)
  window.__campus.escape=escape.state
+ window.__campus.sound=sound
  const restPitch=pitch
  window.__campus.intro=runIntro({lock(value){locked=value;if(value){keys={};jumpTime=-1}},setPitch(value){pitch=value},pitch:restPitch},{quick,broadcast})
 }
