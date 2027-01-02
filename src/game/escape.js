@@ -3,6 +3,7 @@ import {createInstructor} from './instructor.js'
 import {createSenior} from './senior.js'
 import {rooms,room,doorstep,stepInside,buildRooms} from './rooms.js'
 import {createKeypad,createLog} from './panels.js'
+import {createDance,sheetText,song as danceRules} from './dance.js'
 
 // Night escape rules: the play area, the scene at the school gate, the rooms
 // behind the doors, the senior's unfinished exhibition, the instructors'
@@ -69,13 +70,22 @@ export const story={
  diary:'（背面是她的筆記）\n2008 年 12 月 17 日　畢業展前一天\n衣服又被撕了。菜單少了最後一頁，排練表也不見了。\n教官說：展覽沒辦完，誰都不准離開學校。\n側門的鑰匙，他收走了。\n明天就要點名了。我還沒有做完。',
  thoughts:['2008 年……她被困在這裡，這麼多年了。','校門鎖死，教官還在外面。把她的展覽辦完，也許門才會開。'],
  memories:{dye:'那件衣服……我染了三個禮拜。',banquet:'最後一道菜……本來是要請全班吃的。',dance:'那支舞……我一個人練到天黑。'},
+ danceSheet:'2008 畢業展｜舞蹈組　排練表\n'+sheetText+'\n每兩拍一步。・是停拍，一動也不能動。\n旁邊有人用鉛筆寫著：「跟著她跳。最後一段，她不會帶你。」',
+ recorderFirst:'錄音機裡有一卷排練用的帶子。先找到排練表。',
+ sheetName:'舞蹈排練表',
+ play:'按下錄音機的播放鍵',
+ danceStart:'帶子開始轉了。她轉過身，面向鏡子。',
+ danceFail:{wrong:'跳錯了。',miss:'錯過了一拍。',early:'不在拍子上。'},
+ danceReset:'她回到了教室中央。整首要從頭再來。',
+ danceAssist:'這一次，你看得見拍子了。',
+ danceDone:'音樂停了。她不再動了。',
  exhibition:n=>`完成學姊的畢業展：找回三件展品（${n}/3）`,
  items:{
   dye:'2008 畢業展｜服裝組\n作品 08-17：印花衣片，被撕成了四片，還有一張設計草圖。\n草圖角落寫著：「宴席組的菜單還沒交。」',
   banquet:'2008 畢業展｜宴席展示組　菜單\n前菜、湯品、主菜……最後一道的欄位被撕掉了。\n背面寫著：「舞蹈組最後排練：教資中心四樓。」',
-  dance:'2008 畢業展｜舞蹈組　排練表\n左、右、前、後、旋轉、停拍。\n最後一行：「服裝還在印染教室，別忘了。」'
+  dance:'2008 畢業展｜舞蹈組\n整支舞跳完了。排練表最後一格，不知道是誰用紅筆打了勾。\n背面寫著：「服裝還在印染教室，別忘了。」'
  },
- itemNames:{dye:'印花衣片與草圖',banquet:'宴席菜單',dance:'舞蹈排練表'},
+ itemNames:{dye:'印花衣片與草圖',banquet:'宴席菜單',dance:'舞蹈組的演出'},
  thanks:['謝謝你。……我的畢業展，終於辦完了。','教官收走的那把側門鑰匙，藏在教官室行事曆白板的後面。','教官室的門有密碼鎖。密碼，值星教官都寫在三樓走廊的值星簿上。'],
  toOffice:'到一樓穿堂的教官室，拿白板後面的側門鑰匙',
  book:'值星簿\n22:40　巡查完畢。教官室上鎖，門鎖密碼 1218。\n往後每一行都只寫著同一句話：\n不准奔跑。不准奔跑。不准奔跑。',
@@ -174,11 +184,11 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
  zombies[0].x=gate-7.6;zombies[0].z=49.5
  const quiet={zombie:null,chase:false,static:false,indoor:false}
  const flags={restroom_encounter_started:false,senior_jumpscare_played:false,senior_2008_documents_found:false,exhibition_task_started:false,
-  garment_collected:false,banquet_menu_collected:false,dance_sheet_collected:false,senior_restored:false,office_unlocked:false,
+  garment_collected:false,banquet_menu_collected:false,dance_sheet_collected:false,dance_completed:false,senior_restored:false,office_unlocked:false,
   side_gate_key_found:false,side_gate_unlocked:false,final_escape_completed:false}
- const itemFlag={dye:'garment_collected',banquet:'banquet_menu_collected',dance:'dance_sheet_collected'}
+ const itemFlag={dye:'garment_collected',banquet:'banquet_menu_collected',dance:'dance_completed'}
  const state={phase:'sleep',started:false,flags,items:0,hasKey:false,alert:false,escaped:false,caught:0,seconds:0,sceneTime:0,objective:'',note:'',
-  room:null,inside:{x:0,z:0},hiding:false,prompt:'',wrong:0,shake:0,zombies,ghost:zombies[0],audio:quiet}
+  room:null,inside:{x:0,z:0},hiding:false,dancing:false,dance:null,prompt:'',wrong:0,shake:0,zombies,ghost:zombies[0],audio:quiet}
  let faded=false,noticeTimer=0,noteTimer=0,lineTimer=0,told=-9,beat=0,turnFrom=0,turnTo=0,rooted=0,hissing=false,doing=null,scare=0,cues=[]
  const rule=k=>rules[k]*(state.alert&&boost[k]||1)
 
@@ -286,6 +296,7 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
   doing='hidden';zombies[0].mode='hidden';place(0);built.restroom.parts.papers.visible=true
   if(to!=='exhibition'){
    for(const id of exhibits){flags[itemFlag[id]]=true;built[id].parts.item.visible=false}
+   flags.dance_sheet_collected=true
    state.items=3;flags.senior_restored=true
   }
   if(to==='key'){flags.office_unlocked=true;takeKey()}
@@ -299,16 +310,21 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
   end.querySelector('button').onclick=()=>location.reload()
  }
  // Moves an instructor toward a point. With `solid` he obeys walls and
- // slides along them; returns 'arrived', 'moved' or 'blocked'.
+ // slides along them or steps round a pillar; returns 'arrived', 'moved' or 'blocked'.
  function moveZombie(zb,dt,tx,tz,speed,solid){
   const dx=tx-zb.x,dz=tz-zb.z,far=Math.hypot(dx,dz),stride=Math.min(far,speed*dt)
   if(far<1e-6)return 'arrived'
   zb.heading=Math.atan2(dx,dz)
   const ux=zb.x+dx/far*stride,uz=zb.z+dz/far*stride,free=(u,v)=>canWalk(zb.deck,zb.x,zb.z,u,v)
-  if(!solid||free(ux,uz)){zb.x=ux;zb.z=uz}
+  if(!solid||free(ux,uz)){zb.x=ux;zb.z=uz;zb.dodge=0;zb.dodged=0}
   else if(Math.abs(dx)>.05&&free(zb.x+Math.sign(dx)*stride,zb.z))zb.x+=Math.sign(dx)*stride
   else if(Math.abs(dz)>.05&&free(zb.x,zb.z+Math.sign(dz)*stride))zb.z+=Math.sign(dz)*stride
-  else return 'blocked'
+  else{
+   // Square against a pillar: step sideways round it, keeping to one side, but not for ever.
+   const px=-dz/far*stride,pz=dx/far*stride,side=(zb.dodge?[zb.dodge]:[1,-1]).find(s=>free(zb.x+px*s,zb.z+pz*s))
+   if(!side||(zb.dodged=(zb.dodged||0)+dt)>2.5)return 'blocked'
+   zb.dodge=side;zb.x+=px*side;zb.z+=pz*side
+  }
   return far<=stride?'arrived':'moved'
  }
  // Whether he has a clear line to the player. Points along the line are
@@ -450,6 +466,23 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
   cue(farewell.lines[1],()=>{flags.senior_restored=true})
   cue(farewell.end,()=>{subtitle('');senior.figure.visible=false;log.add('學姊說的話',story.thanks.slice(1).join('\n'));aim()})
  }
+ // The dance room (src/game/dance.js): the sheet, the tape, and one whole song.
+ const studio=room('dance'),stage=built.dance.parts
+ const dance=createDance({figures:stage,at:{centre:studio.things.dancer,ghosts:studio.things.mirrored},sound,
+  player:()=>({x:state.inside.x,z:state.inside.z,yaw:getYaw()}),
+  onFail(reason){danger.className='scare';say(story.danceFail[reason],2)},
+  onReset(){
+   state.dancing=false;danger.className='';[state.inside.x,state.inside.z]=studio.things.spot;setLook(0,0)
+   say(dance.state.fails===danceRules.assistAfter?story.danceAssist:story.danceReset,4)
+  },
+  onDone(){state.dancing=false;say(story.danceDone,4);take('dance')}
+ })
+ state.dance=dance.state
+ function takeSheet(){flags.dance_sheet_collected=true;stage.item.visible=false;note(story.danceSheet,14,story.sheetName);sound?.event('pickup')}
+ function startDance(){
+  state.dancing=true;[state.inside.x,state.inside.z]=studio.things.spot;setLook(0,0)
+  paper.classList.remove('show');noteTimer=0;say(story.danceStart,3.5);dance.start()
+ }
  // Every instructor is out, and sharper than before.
  function takeKey(){
   const parts=built.office.parts
@@ -501,7 +534,12 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
      if(!first)return
      aim();story.thoughts.forEach((line,i)=>cue(reading.thoughts[i],()=>subtitle(line,'self')));cue(reading.end,()=>subtitle(''))}]
    }
-   if(itemFlag[r.id]&&!flags[itemFlag[r.id]]&&flags.exhibition_task_started&&spot('item'))return ['拿起'+story.itemNames[r.id],()=>take(r.id)]
+   if(r.id==='dance'&&flags.exhibition_task_started&&!flags.dance_completed){
+    if(state.dancing)return null
+    if(!flags.dance_sheet_collected&&spot('item'))return ['拿起'+story.sheetName,takeSheet]
+    if(spot('recorder'))return flags.dance_sheet_collected?[story.play,startDance]:['查看錄音機',()=>say(story.recorderFirst,4)]
+   }
+   if(itemFlag[r.id]&&r.id!=='dance'&&!flags[itemFlag[r.id]]&&flags.exhibition_task_started&&spot('item'))return ['拿起'+story.itemNames[r.id],()=>take(r.id)]
    if(r.id==='office'&&spot('board'))return state.hasKey?null:flags.senior_restored?['掀開行事曆白板',takeKey]:['查看行事曆白板',()=>say(story.board,4)]
    if(near(0,r.d/2-.5,1.4))return ['離開'+r.name,leave]
    return null
@@ -539,6 +577,11 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
   for(const c of cues.filter(c=>c[0]<=state.seconds)){cues.splice(cues.indexOf(c),1);c[1]()}
   // The jump: a moment in her face, then she is gone.
   state.shake=0
+  dance.update(dt)
+  if(state.room==='dance'){
+   const me=stage.self.figure;me.visible=true;me.position.set(state.inside.x+dance.state.sway.x,0,state.inside.z+dance.state.sway.z);me.rotation.y=getYaw()+Math.PI;me.updateMatrixWorld(true)
+   state.shake=dance.state.shake
+  }
   if(scare>0){
    state.shake=Math.min(1,scare*3)
    if((scare-=dt)<=0){senior.figure.visible=false;danger.className='';doing='gone';say(story.gone,4);aim()}
@@ -589,7 +632,7 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
    bodies[i].animate(dt,speed,zb.mode==='chase',time+i*1.7)
    place(i)
   }
-  if(scare<=0)danger.className=zombies.some(zb=>zb.mode==='chase')?'chase':zombies.some(zb=>zb.mode==='wary')?'wary':''
+  if(scare<=0&&dance.state.mode!=='scare')danger.className=zombies.some(zb=>zb.mode==='chase')?'chase':zombies.some(zb=>zb.mode==='wary')?'wary':''
   // The key hints fade once the player has been moving for a while; H brings them back.
   if(!faded&&state.seconds>25){faded=true;document.body.classList.add('quiet')}
   listen(x,z,deck)
@@ -611,8 +654,9 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
  function inside(){
   if(!state.room)return null
   const o=built[state.room].origin
-  return {x:o.x+state.inside.x,y:o.y,z:o.z+state.inside.z}
+  const sway=state.dancing?dance.state.sway:{x:0,z:0}
+  return {x:o.x+state.inside.x+sway.x,y:o.y,z:o.z+state.inside.z+sway.z}
  }
- function walk(dx,dz){if(state.room&&!state.hiding)stepInside(room(state.room),state.inside,dx,dz)}
- return {state,allowed,update,begin,skipStory,interact,inside,walk,rules,boost,routes,stroll,notices,keypad,log}
+ function walk(dx,dz){if(state.room&&!state.hiding&&!state.dancing)stepInside(room(state.room),state.inside,dx,dz)}
+ return {state,allowed,update,begin,skipStory,interact,inside,walk,rules,boost,routes,stroll,notices,keypad,log,dance}
 }

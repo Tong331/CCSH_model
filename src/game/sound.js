@@ -7,6 +7,12 @@
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 
+// The tape's tune in A minor, eight bars of eight half beats (0 is a rest), and each bar's bass note.
+const [A4,B4,C5,D5,E5,F5,G5,A5,Gs4]=[440,493.9,523.3,587.3,659.3,698.5,784,880,415.3]
+const melody=[E5,0,C5,0,A4,0,C5,0, E5,0,A5,0,G5,0,E5,0, F5,0,D5,0,B4,0,D5,0, E5,0,0,0,0,0,E5,D5,
+ C5,0,A4,0,C5,0,E5,0, D5,0,B4,0,Gs4,0,B4,0, C5,0,E5,0,D5,0,B4,0, A4,0,0,0,0,0,0,0]
+const bass=[110,110,146.8,164.8,110,164.8,110,110]
+
 export function buildSound(ctx){
  let seed=12345
  const random=()=>(seed=(seed*1664525+1013904223)>>>0)/4294967296
@@ -123,11 +129,30 @@ export function buildSound(ctx){
   rip(t){burst(t,{type:'highpass',freq:1800,level:.34,attack:.03,decay:.5});for(let i=0;i<9;i++)burst(t+.04+i*.05,{type:'bandpass',freq:2600+random()*1500,q:4,level:.16,decay:.04})},
   // A face where there was none: a shriek over a blow.
   scare(t){tone(t,{freq:1400,to:2300,type:'sawtooth',level:.34,attack:.005,decay:.7});tone(t,{freq:1477,to:2150,type:'sawtooth',level:.3,attack:.005,decay:.7});tone(t,{freq:70,to:38,type:'sawtooth',level:.7,decay:.8});burst(t,{freq:1200,level:.8,attack:.004,decay:.5})},
+  // The rehearsal tape, one half beat at a time (src/game/dance.js): four
+  // clicks to count in, then a music box that has drifted out of tune.
+  dance(t,h){
+   if(h<8){if(h%2===0)burst(t,{type:'bandpass',freq:h===6?2400:1800,q:8,level:.5,decay:.05});return}
+   const m=h-8,at=m%64,again=m>=64,bar=at>>3
+   const note=melody[at],low=bass[bar]
+   if(at%8===0||at%8===4)tone(t,{freq:low*(at%8?1.5:1),type:'triangle',level:.2,decay:.55})
+   if(m%4===0)burst(t,{type:'bandpass',freq:5200,q:6,level:.1,decay:.03})
+   if(note){
+    const f=note*(again?.982:1)
+    tone(t,{freq:f,level:.2,attack:.004,decay:.8});tone(t,{freq:f*2.005,type:'triangle',level:.07,attack:.004,decay:.4})
+    // The second time round something plays along, a little wrong.
+    if(again&&at%16===0)tone(t+.02,{freq:f*1.414,level:.06,attack:.01,decay:1.1,pan:.5})
+   }
+  },
+  // The play key going down, a foot landing on the beat, the tape dragging to a stop.
+  tape(t){burst(t,{type:'bandpass',freq:1500,q:3,level:.4,decay:.05});burst(t+.08,{type:'highpass',freq:3000,level:.05,attack:.1,decay:.6})},
+  step(t){burst(t,{freq:260,level:.32,decay:.07})},
+  tapestop(t){tone(t,{freq:520,to:60,type:'triangle',level:.25,decay:.5});tone(t,{freq:659,to:70,level:.2,decay:.5})},
   caught(t){tone(t,{freq:110,to:28,type:'sawtooth',level:.6,decay:1});burst(t,{freq:900,level:.7,attack:.01,decay:.6})},
   // The gate shuts behind you; the street is quiet.
   escape(t){burst(t,{freq:200,level:.5,decay:.3});[523,659,784,1047].forEach((f,i)=>tone(t+.5+i*.28,{freq:f,level:.22,decay:1.6,type:'triangle'}))}
  }
- return {update,event:(t,name)=>events[name]?.(t),master}
+ return {update,event:(t,name,arg)=>events[name]?.(t,arg),master}
 }
 
 // The live game's sound. Calls are also appended to window.__soundLog when a
@@ -148,7 +173,7 @@ export function createSound({quick=false}={}){
  return {
   unlock,
   update(dt,s){clock+=dt;window.__soundLog?.push(['u',clock,dt,s]);if(engine&&ctx.state==='running')engine.update(ctx.currentTime+.02,dt,s)},
-  event(name){window.__soundLog?.push(['e',clock,name]);if(engine&&ctx.state==='running')engine.event(ctx.currentTime+.02,name)},
+  event(name,arg){window.__soundLog?.push(['e',clock,name,arg]);if(engine&&ctx.state==='running')engine.event(ctx.currentTime+.02,name,arg)},
   // What is actually reaching the speakers: context state and the current RMS level.
   get state(){return ctx?ctx.state:'none'},
   level(){if(!meter)return 0;meter.getFloatTimeDomainData(samples);let sum=0;for(const v of samples)sum+=v*v;return Math.sqrt(sum/samples.length)}
@@ -158,7 +183,7 @@ export function createSound({quick=false}={}){
 // Renders a logged session to 16-bit stereo WAV bytes.
 export async function renderSound(log,seconds,rate=32000){
  const ctx=new OfflineAudioContext(2,Math.ceil(seconds*rate),rate),engine=buildSound(ctx)
- for(const [kind,t,a,b] of log){if(t>=seconds)break;kind==='u'?engine.update(t,a,b):engine.event(t,a)}
+ for(const [kind,t,a,b] of log){if(t>=seconds)break;kind==='u'?engine.update(t,a,b):engine.event(t,a,b)}
  const audio=await ctx.startRendering(),n=audio.length,l=audio.getChannelData(0),r=audio.getChannelData(1)
  const wav=new DataView(new ArrayBuffer(44+n*4)),text=(at,s)=>[...s].forEach((c,i)=>wav.setUint8(at+i,c.charCodeAt(0)))
  text(0,'RIFF');wav.setUint32(4,36+n*4,true);text(8,'WAVEfmt ');wav.setUint32(16,16,true);wav.setUint16(20,1,true);wav.setUint16(22,2,true)

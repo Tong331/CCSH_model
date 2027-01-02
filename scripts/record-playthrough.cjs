@@ -114,7 +114,10 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
    if(leg===undefined){const then=job.then;job=null;return next(then)}
    if(typeof leg==='function'){
     if(job.rest<0){bot.run=false;bot.go(leg);job.rest=0}
-    if(bot.drive(dt)){bot.stop();job.i++;job.rest=-1}
+    // Walking up behind an instructor who is slower: hang back until he has drawn ahead.
+    const close=!s.alert&&zombies().some(q=>q.mode==='patrol'&&q.deck===deck&&Math.hypot(q.x-x,q.z-z)<7.5&&Math.sin(q.heading)*(x-q.x)+Math.cos(q.heading)*(z-q.z)<0)
+    if(close){keys={};if(said<=0)think('跟得太近了。停一下，讓他走遠一點。',3)}
+    else if(bot.drive(dt)){bot.stop();job.i++;job.rest=-1}
    }else if(leg==='E'){escape.interact();job.i++}
    else{
     if(job.rest<0){
@@ -141,6 +144,16 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
    else if(step.say){think(step.say,step.for||6);done()}
    else if(step.wait!==undefined){if(act.t>=step.wait)done()}
    else if(step.until){if(step.until()||act.t>60)done()}
+   else if(step.dance){
+    // Dance each step on its beat; with slip, get that one wrong.
+    const d=escape.state.dance,s=danceSteps[d.next],code=move=>Object.keys(danceKeys).find(k=>danceKeys[k]===move)
+    if(d.mode==='play'&&s&&s.move!=='hold'&&d.t>=s.at-.01){
+     const wrong=step.dance.slip===d.next
+     dispatchEvent(new KeyboardEvent('keydown',{code:code(wrong?(s.move==='left'?'right':'left'):s.move),bubbles:true}))
+    }
+    if(d.mode==='play'&&step.dance.words){const w=step.dance.words.find(w=>!w.said&&d.next>=w.at);if(w){w.said=true;think(w.say,7)}}
+    if(act.t>1&&(d.mode==='idle'||d.mode==='done'))done()
+   }
    else if(step.keys){if(act.t>=.45){act.t=0;escape.keypad.press(step.keys[act.n++]);if(act.n>=step.keys.length)done()}}
   }
   const out=id=>{const r=rooms.find(q=>q.id===id);return {go:[0,r.d/2-.9]}}
@@ -168,7 +181,12 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
     {say:'2008 年的畢業展，三個項目都沒完成……背面還有字。'},{wait:15.5},{say:'印染教室、餐飲教室、舞蹈教室。一件一件幫她找回來。'},{wait:1.5},out('restroom')],'toDance')
    // Her three exhibits. Upstairs one instructor walks the third-floor corridors.
    else if(phase==='toDance')sneak([door('dance')],'dance',{inside:'先在廁所裡聽一下外面的動靜。',wait:'等他走遠。',go:'外面沒有人了。先去教資中心四樓的舞蹈教室。',hold:''})
-   else if(phase==='dance')indoors(fetch('dance','中間站著一具舞者模特……排練表在凳子上。'),'toDye')
+   else if(phase==='dance')indoors([{e:1},{wait:1.2},{say:'中間站著一具舞者模特，面對著門口……排練表在凳子上。'},{go:[spot('dance','item')[0],spot('dance','item')[1]+.9]},{wait:.5},{e:1},{wait:7},
+    {say:'四段舞步，每兩拍一步。要放錄音機裡的帶子。'},{go:[spot('dance','recorder')[0]-1,spot('dance','recorder')[1]-.2]},{wait:.6},{e:1},
+    {dance:{slip:13,words:[{at:0,say:'她先做，我晚一拍跟上。W A S D 是前左後右，空白鍵旋轉。'},{at:9,say:'鏡子裡……多了一個人？'}]}},
+    {wait:2.4},{say:'跳錯一步，她就貼到面前。整首要從頭再來。'},{wait:1.5},{e:1},
+    {dance:{words:[{at:0,say:'再一次。這次一步都不能錯。'},{at:16,say:'別看鏡子裡的人，她們的拍子是錯的。'},{at:24,say:'最後一段她不帶了。照排練表：右、左、後、前、轉、停、轉、停。'}]}},
+    {wait:7},{say:'跳完了。她不動了。'},{wait:1},out('dance')],'toDye')
    else if(phase==='toDye')sneak([door('dye')],'dye',{inside:'三樓走廊有一個在巡。等他往東走遠再出去。',wait:'等他走遠。',go:'他走遠了。印染教室在三樓走廊西邊。',hold:''})
    else if(phase==='dye')indoors(fetch('dye','衣片被撕成四片，還有一張設計草圖。'),'toBanquet')
    else if(phase==='toBanquet')sneak([door('banquet')],'banquet',{inside:'躲在教室裡最安全。等他從門口走過去、背對這邊。',wait:'等他走遠。',go:'跟在他後面走，他只看得到前面。',hold:''})
@@ -188,7 +206,7 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
   }
  })()
  `
- const bundle=require('esbuild').buildSync({stdin:{contents:`import {sideGate,bookSpot,code} from './game/escape.js'\nimport {rooms,doorstep} from './game/rooms.js'\nimport {renderSound} from './game/sound.js'\n`+source,resolveDir:path.resolve('src')},bundle:true,write:false}).outputFiles[0].text
+ const bundle=require('esbuild').buildSync({stdin:{contents:`import {sideGate,bookSpot,code} from './game/escape.js'\nimport {rooms,doorstep} from './game/rooms.js'\nimport {steps as danceSteps,keys as danceKeys} from './game/dance.js'\nimport {renderSound} from './game/sound.js'\n`+source,resolveDir:path.resolve('src')},bundle:true,write:false}).outputFiles[0].text
  await page.route('**/campus.js',r=>r.fulfill({body:bundle,contentType:'application/javascript'}))
  await page.clock.install()
  await page.addInitScript(()=>{

@@ -9,6 +9,7 @@ const bundle=file=>{
 }
 const {playArea,sideGate,story,scene,stall,farewell,reading,memory,exhibits,bookSpot,code,routes,boost}=bundle('src/game/escape.js')
 const {rooms,doorstep}=bundle('src/game/rooms.js')
+const {steps,song,length:songLength,beat}=bundle('src/game/dance.js')
 const room=id=>rooms.find(r=>r.id===id)
 ;(async()=>{
  // The rule itself.
@@ -49,6 +50,10 @@ const room=id=>rooms.find(r=>r.id===id)
    window.within=(u,v)=>{escape.state.inside={x:u,z:v};step()}
    window.type=digits=>{for(const d of digits)escape.keypad.press(d);step()}
    window.esc=escape
+   // Dances every step on its beat until the song clock reaches t; returns how it stands.
+   window.danceTo=t=>{const d=escape.dance.state;while(d.mode==='play'&&d.t<t){const s=danceSteps[d.next];if(s&&s.move!=='hold'&&d.t>=s.at-.02)escape.dance.press(s.move);step()}return {...d}}
+   window.dancePress=move=>{escape.dance.press(move);step();return {...escape.dance.state}}
+   import {steps as danceSteps} from './game/dance.js'
    window.here=()=>[x,z]
    window.pushWest=()=>{yaw=Math.PI/2;keys={KeyA:true};step(100);keys={};yaw=0;return escape.state.inside}
    window.corners=()=>escape.routes[1].points.map(([u,v])=>!!walker.resolve(2,null,u,v,u,v)&&escape.allowed(2,u,v))
@@ -170,14 +175,70 @@ const room=id=>rooms.find(r=>r.id===id)
   assert.deepEqual(await p.evaluate(()=>spoken),story.thoughts.map(t=>'self|'+t),'the player thinks it over')
   await goOut('restroom')
 
+  // The dance room: the sheet, then the tape, then one whole song without a slip.
+  const studio=room('dance').things,byTape=[studio.recorder[0]-1,studio.recorder[1]-.2]
+  const restart=async()=>{
+   await p.evaluate(n=>step(n),seconds(song.scare+.2))
+   const d=(await state(p)).escape
+   assert.ok(d.dance.mode==='idle'&&!d.dancing&&d.items===0&&d.inside.x===studio.spot[0]&&d.inside.z===studio.spot[1],'after the scare she is back in the middle and the player at the start')
+   assert.equal(await prompt(p),story.play,'the tape can be started again from there')
+   await p.evaluate(()=>act())
+  }
+  async function dance(){
+   await p.evaluate(at=>within(...at),byTape)
+   assert.equal(await prompt(p),'查看錄音機','the tape does nothing without the sheet')
+   await p.evaluate(()=>act())
+   assert.equal((await state(p)).escape.dance.mode,'idle')
+   await p.evaluate(([u,v])=>within(u,v+1),studio.item)
+   assert.equal(await prompt(p),'拿起'+story.sheetName)
+   await p.evaluate(()=>act())
+   s=await state(p)
+   assert.ok(s.escape.note===story.danceSheet&&s.escape.flags.dance_sheet_collected&&s.escape.items===0,'the sheet is read, but the dance is not done')
+   await p.evaluate(at=>within(...at),byTape)
+   assert.equal(await prompt(p),story.play)
+   await p.evaluate(()=>act())
+   s=await state(p)
+   assert.ok(s.escape.dancing&&s.escape.dance.mode==='play'&&s.escape.inside.z===studio.spot[1],'the song starts and the player is on the mark')
+   // No walking during the song, and keys during the count-in do nothing.
+   assert.deepEqual(await p.evaluate(()=>{hold({KeyW:true});step(10);hold({});return esc.state.inside}),{x:studio.spot[0],z:studio.spot[1]},'the player stays on the mark')
+   assert.equal((await p.evaluate(()=>dancePress('left'))).mode,'play','a key in the count-in is ignored')
+   assert.equal(await prompt(p),'','nothing else can be done while dancing')
+   // A wrong step.
+   let d=await p.evaluate(at=>{danceTo(at-.02);return dancePress('forward')},steps[0].at)
+   assert.ok(d.mode==='scare'&&d.reason==='wrong'&&d.fails===1&&await p.locator('#danger.scare').count(),'a wrong step brings her to the player\'s face')
+   assert.ok((await state(p)).escape.shake>0,'the view shakes')
+   await restart()
+   // A missed beat.
+   d=await p.evaluate(n=>{danceTo(0);step(n);return {...esc.dance.state}},seconds(steps[0].at+song.window+.1))
+   assert.ok(d.mode==='scare'&&d.reason==='miss'&&d.fails===2,'a missed beat ends the song')
+   await restart()
+   // A key between beats, and then a key on a rest.
+   d=await p.evaluate(at=>{danceTo(at);return dancePress('right')},steps[1].at+song.window+.15)
+   assert.ok(d.mode==='scare'&&d.reason==='early'&&d.next===2,'a key off the beat ends the song, however far it had got')
+   await restart()
+   assert.ok((await state(p)).escape.dance.assist&&await p.locator('#dance.assist').count(),'after three failures the beats are shown')
+   d=await p.evaluate(at=>{danceTo(at-.02);return dancePress('turn')},steps[7].at)
+   assert.ok(d.mode==='scare'&&d.reason==='wrong','moving on a rest ends the song')
+   await restart()
+   // The whole song.
+   d=await p.evaluate(t=>danceTo(t),steps[24].at-.3)
+   assert.ok(d.mode==='play'&&d.next===24,'three lines in')
+   assert.equal(await p.evaluate(()=>esc.dance.state.mode&&[...document.querySelectorAll('#dance .row span.done')].length),0,'the last line starts empty')
+   d=await p.evaluate(t=>danceTo(t+1),songLength)
+   assert.ok(d.mode==='done'&&d.next===steps.length&&d.fails===4,'the whole song is danced')
+   assert.ok(!(await state(p)).escape.dancing&&await p.locator('#dance').isHidden(),'the dance is over')
+  }
   // The three exhibits, in any order.
   for(const [n,id] of ['dance','dye','banquet'].entries()){
    await goIn(id)
    assert.equal(await prompt(p),'進入'+room(id).name)
    await p.evaluate(()=>act())
-   await p.evaluate(([u,v])=>within(u,v+1),room(id).things.item)
-   assert.equal(await prompt(p),'拿起'+story.itemNames[id])
-   await p.evaluate(()=>act())
+   if(id==='dance')await dance()
+   else{
+    await p.evaluate(([u,v])=>within(u,v+1),room(id).things.item)
+    assert.equal(await prompt(p),'拿起'+story.itemNames[id])
+    await p.evaluate(()=>act())
+   }
    s=await state(p)
    assert.ok(s.escape.items===n+1&&s.escape.note===story.items[id],'exhibit '+id+' is taken: '+JSON.stringify(s.escape.flags))
    assert.notEqual(await prompt(p),'拿起'+story.itemNames[id],'an exhibit is taken once')
