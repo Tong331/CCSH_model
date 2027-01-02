@@ -579,7 +579,7 @@ export function createEscape({scene:world,height,respawn,lock,gate,canWalk,canSt
   state.shake=0
   dance.update(dt)
   if(state.room==='dance'){
-   const me=stage.self.figure;me.visible=true;me.position.set(state.inside.x+dance.state.sway.x,0,state.inside.z+dance.state.sway.z);me.rotation.y=getYaw()+Math.PI;me.updateMatrixWorld(true)
+   const me=stage.self.figure;me.visible=true;me.position.set(state.inside.x+dance.state.sway.x,0,state.inside.z+dance.state.sway.z);me.rotation.y=getYaw()+Math.PI;stage.self.breathe(state.seconds);me.updateMatrixWorld(true)
    state.shake=dance.state.shake
   }
   if(scare>0){

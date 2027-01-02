@@ -24,7 +24,7 @@ export const rooms=[
   things:{item:[0,.8],ghost:[-2.4,-2.6]}},
  {id:'dance',name:'舞蹈教室',door:{deck:3,x:12.9,z:-51.9,turn:0},w:9,d:8,h:3.4,floor:0x8a6f4e,wall:0xcfc9bd,mirror:true,
   solids:[[-.45,-1.15,.45,-.25],[1.25,2.65,1.75,3.15]],
-  things:{item:[3.2,-2.4],ghost:[-2.6,-2.4],dancer:[0,-.7],spot:[0,2.5],recorder:[1.5,2.9],mirrored:[[-2.5,-2.2],[2.6,-2.4],[-1.1,3.3]]}},
+  things:{item:[3.2,-2.4],ghost:[-2.6,-2.4],dancer:[0,-.7],spot:[.9,2.5],recorder:[1.5,2.9],mirrored:[[-2.5,-2.2],[2.6,-2.4],[-1.1,3.3]]}},
  {id:'office',name:'教官室',door:{deck:0,x:-9.15,z:41,turn:Math.PI/2},w:7,d:6,h:3,floor:0x4f5a57,wall:0xb4b9ad,locked:true,
   solids:[[-3.5,-1.4,-1.9,1.2],[1.6,-.6,3.5,.6]],
   things:{board:[0,-2.2]}}
@@ -114,8 +114,8 @@ const furnish={
   const figure=(parent,options)=>{const f=createDancer(options);parent.add(f.figure);return f}
   g.userData.lead=figure(g);g.userData.leadImage=figure(image)
   for(const f of [g.userData.lead,g.userData.leadImage])box(f.figure,.36,.03,.36,0,.015,0,0x2a2d30)
-  g.userData.self=figure(image,{color:0xd9c9b8,body:0x27314a});g.userData.self.figure.visible=false
-  g.userData.ghosts=r.things.mirrored.map(()=>{const f=figure(image,{color:0xc9cfcc,body:0x343c40});f.figure.visible=false;return f})
+  g.userData.self=figure(image,{look:'student'});g.userData.self.figure.visible=false
+  g.userData.ghosts=r.things.mirrored.map(()=>{const f=figure(image,{look:'dancer'});f.figure.visible=false;return f})
   const item=new T.Group();g.add(item);g.userData.item=item
   sheet(item,3.3,.47,-2.9,.3)
  },
