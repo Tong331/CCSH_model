@@ -244,7 +244,7 @@ const fps=30,frames=path.join(path.dirname(out),'frames')
  }
  // The PA and the voices through the door sound boxed in; the others are left as they are.
  const mix=spokenFiles.map((l,i)=>`[${i+2}:a]${l.who==='pa'?'highpass=f=450,lowpass=f=3000,aecho=0.8:0.7:70:0.25,':''}volume=${l.who==='pa'?2.2:1.8},adelay=${Math.round(l.at*1000)}:all=1[v${i}]`)
- const audio=spokenFiles.length?['-filter_complex',mix.join(';')+';[1:a]'+spokenFiles.map((l,i)=>`[v${i}]`).join('')+`amix=inputs=${spokenFiles.length+1}:normalize=0:duration=first[a]`,'-map','0:v','-map','[a]']:[]
+ const audio=spokenFiles.length?['-filter_complex',mix.join(';')+';[1:a]'+spokenFiles.map((l,i)=>`[v${i}]`).join('')+`amix=inputs=${spokenFiles.length+1}:normalize=0:duration=first,alimiter=limit=0.9[a]`,'-map','0:v','-map','[a]']:[]
  const r=spawnSync('ffmpeg',['-y','-loglevel','error','-framerate',String(fps),'-i',path.join(frames,'%06d.jpg'),'-i',path.join(frames,'sound.wav'),...spokenFiles.flatMap(l=>['-i',l.file]),...audio,'-c:v','libx264','-pix_fmt','yuv420p','-crf','20','-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',out],{stdio:'inherit'})
  if(r.status!==0)throw Error('ffmpeg failed')
  fs.rmSync(frames,{recursive:true,force:true})

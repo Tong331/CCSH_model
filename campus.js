@@ -4607,6 +4607,7 @@ body #subtitle.teacher:before{content:"\u6559\u5B98\u3000"}
 body #subtitle.voices:before{content:"\u9580\u5916\u3000"}
 body #subtitle.senior:before{content:"\u5B78\u59CA\u3000"}
 body #subtitle.senior{border-left-color:#e7b7c4}
+body #subtitle.self:before{content:"\uFF08\u5FC3\u60F3\uFF09"}
 body #subtitle.self{font-style:italic;border-left-color:#ffe4a0}
 #danger{position:fixed;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 160px 40px #b3160f;opacity:0;transition:opacity .3s}
 #danger.wary{opacity:.5;box-shadow:inset 0 0 150px 30px #c9951a}

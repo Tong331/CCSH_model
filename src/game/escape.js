@@ -146,6 +146,7 @@ body #subtitle.teacher:before{content:"教官　"}
 body #subtitle.voices:before{content:"門外　"}
 body #subtitle.senior:before{content:"學姊　"}
 body #subtitle.senior{border-left-color:#e7b7c4}
+body #subtitle.self:before{content:"（心想）"}
 body #subtitle.self{font-style:italic;border-left-color:#ffe4a0}
 #danger{position:fixed;inset:0;z-index:5;pointer-events:none;box-shadow:inset 0 0 160px 40px #b3160f;opacity:0;transition:opacity .3s}
 #danger.wary{opacity:.5;box-shadow:inset 0 0 150px 30px #c9951a}
