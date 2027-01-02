@@ -55,14 +55,18 @@ export function buildSound(ctx){
  hiss.type='bandpass';hiss.frequency.value=1900;hiss.Q.value=.6;hissGain.gain.value=0
  looped().connect(hiss).connect(hissGain).connect(master)
 
+ // Indoors: the hum of a fluorescent tube instead of the night outside.
+ const hum=ctx.createOscillator(),humGain=ctx.createGain()
+ hum.type='triangle';hum.frequency.value=100;humGain.gain.value=0;hum.connect(humGain).connect(master);hum.start()
  let step=0,drag=0,heart=0,cricket=1.5,left=false
- // s: {moving, running, chase, static, zombie:{dist,pan,chasing}|null}
+ // s: {moving, running, chase, static, indoor, zombie:{dist,pan,chasing}|null}
  function update(t,dt,s){
   const z=s.zombie,near=z?clamp(1-z.dist/34,0,1):0
   growl.gain.setTargetAtTime(near*near*(z?.chasing?.75:.5),t,.12)
   growlPan?.pan.setTargetAtTime(z?clamp(z.pan,-1,1):0,t,.1)
   throat.frequency.setTargetAtTime(z?.chasing?640:420,t,.3)
   hissGain.gain.setTargetAtTime(s.static?.22:0,t,.06)
+  windGain.gain.setTargetAtTime(s.indoor?.03:.16,t,.25);swellDepth.gain.setTargetAtTime(s.indoor?.01:.09,t,.25);humGain.gain.setTargetAtTime(s.indoor?.035:0,t,.25)
   // The player's own feet: every step when walking, quicker and harder when running.
   if(s.moving){
    step-=dt
@@ -87,7 +91,8 @@ export function buildSound(ctx){
   }else heart=0
   // Crickets somewhere out in the dark.
   cricket-=dt
-  if(cricket<=0){
+  if(cricket<=0&&s.indoor)cricket=2
+  else if(cricket<=0){
    cricket=1.6+random()*3.4
    const pan=random()*1.6-.8,pitch=4100+random()*700,count=2+Math.floor(random()*3)
    for(let i=0;i<count;i++)for(let k=0;k<3;k++)tone(t+i*.22+k*.045,{freq:pitch,level:.028,attack:.004,decay:.03,pan})
@@ -104,6 +109,20 @@ export function buildSound(ctx){
   wary(t){tone(t,{freq:233,level:.2,decay:.7,type:'triangle'});tone(t+.22,{freq:220,level:.2,decay:1,type:'triangle'})},
   // Something is wrong: a low cluster with a falling scrape.
   sting(t){tone(t,{freq:98,to:70,type:'sawtooth',level:.3,decay:1.5});tone(t,{freq:104,to:73,type:'sawtooth',level:.3,decay:1.5});tone(t,{freq:311,to:290,type:'triangle',level:.16,decay:1.1});burst(t,{type:'bandpass',freq:600,q:.5,level:.3,attack:.02,decay:.7})},
+  // A door opening and shutting.
+  door(t){burst(t,{type:'bandpass',freq:520,q:2,level:.3,attack:.02,decay:.16});burst(t+.34,{freq:170,level:.6,decay:.14})},
+  // Keypad: a key, the wrong code, the bolt drawing back.
+  key(t){tone(t,{freq:1180,level:.12,decay:.07,type:'square'})},
+  deny(t){tone(t,{freq:196,level:.26,decay:.22,type:'square'});tone(t+.24,{freq:156,level:.26,decay:.4,type:'square'})},
+  unlock(t){tone(t,{freq:880,level:.16,decay:.12,type:'square'});tone(t+.13,{freq:1320,level:.16,decay:.2,type:'square'});burst(t+.36,{freq:260,level:.55,decay:.12});burst(t+.42,{type:'bandpass',freq:1900,q:3,level:.2,decay:.05})},
+  // Dragging feet passing outside a door.
+  steps(t){for(let i=0;i<4;i++){burst(t+i*.8,{freq:140,level:.34-i*.06,decay:.13,pan:-.5+i*.3});burst(t+i*.8+.3,{type:'bandpass',freq:800,q:.7,level:.18-i*.03,attack:.04,decay:.3,pan:-.5+i*.3})}},
+  // Girls laughing at someone, heard through a door: quick falling notes.
+  jeer(t){for(let i=0;i<7;i++)tone(t+i*.13+random()*.03,{freq:880-i*38+random()*60,to:640-i*20,type:'triangle',level:.1,attack:.01,decay:.09,pan:random()*.8-.4})},
+  // Cloth torn in two.
+  rip(t){burst(t,{type:'highpass',freq:1800,level:.34,attack:.03,decay:.5});for(let i=0;i<9;i++)burst(t+.04+i*.05,{type:'bandpass',freq:2600+random()*1500,q:4,level:.16,decay:.04})},
+  // A face where there was none: a shriek over a blow.
+  scare(t){tone(t,{freq:1400,to:2300,type:'sawtooth',level:.34,attack:.005,decay:.7});tone(t,{freq:1477,to:2150,type:'sawtooth',level:.3,attack:.005,decay:.7});tone(t,{freq:70,to:38,type:'sawtooth',level:.7,decay:.8});burst(t,{freq:1200,level:.8,attack:.004,decay:.5})},
   caught(t){tone(t,{freq:110,to:28,type:'sawtooth',level:.6,decay:1});burst(t,{freq:900,level:.7,attack:.01,decay:.6})},
   // The gate shuts behind you; the street is quiet.
   escape(t){burst(t,{freq:200,level:.5,decay:.3});[523,659,784,1047].forEach((f,i)=>tone(t+.5+i*.28,{freq:f,level:.22,decay:1.6,type:'triangle'}))}

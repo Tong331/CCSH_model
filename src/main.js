@@ -131,10 +131,12 @@ onkeydown=e=>{
  }
  if(e.code.startsWith('Arrow'))e.preventDefault()
  keys[e.code]=true
- if(e.code==='KeyM'&&!e.repeat)toggle()
+ // No bird's-eye view from inside a room.
+ if(e.code==='KeyM'&&!e.repeat&&!escape?.state.room)toggle()
  if(e.code==='KeyH'&&!e.repeat)document.body.classList.toggle('quiet')
- if(e.code==='KeyF'&&!e.repeat)capturePhoto()
- if(e.code==='KeyE'&&!e.repeat)placePhoto()
+ // In the game E is the one action key: doors, papers, things to pick up.
+ if(e.code==='KeyF'&&!e.repeat&&!game)capturePhoto()
+ if(e.code==='KeyE'&&!e.repeat)game?escape.interact():placePhoto()
 }
 onkeyup=e=>keys[e.code]=false
 onblur=()=>{keys={};jumpTime=-1}
@@ -240,7 +242,15 @@ function frame(now){
  const state=[shutter.closed,gateSealed,deck,active,x,z,yaw,pitch,lookout,topView,tilted,nav.x,nav.z,nav.zoom,cam.zoom,innerWidth,innerHeight,portal?.position.x,portal?.position.z,jumpTime].join(',')
  if((topView||(!f&&!s&&jumpTime<0))&&state===previousFrame){requestAnimationFrame(frame);return}
  previousFrame=state
- if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
+ const shake=escape?.state.shake||0,jolt=shake&&Math.sin(now*.09)*.05*shake
+ if(!topView&&escape?.inside()){
+  // Rooms are boxes of their own (src/game/rooms.js); the walker waits at the door.
+  escape.walk(dx,dz)
+  const at=escape.inside()
+  cam.position.set(at.x+jolt,at.y+1.65+jumpOffset,at.z)
+  cam.rotation.set(pitch+jolt,yaw,jolt*1.4,'YXZ')
+ }
+ else if(!topView){const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.075))
  const inverse=portal?.matrixWorld.clone().invert()
  // Move along x, then z. Each axis starts from the position the previous one reached.
  for(let i=0;i<steps*2;i++){

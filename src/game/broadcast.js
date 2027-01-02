@@ -41,11 +41,15 @@ export function createBroadcast({quick=false}={}){
   const local=v=>/TW|Hant/i.test(v.lang)?0:1,pick=list=>list.sort((a,b)=>local(a)-local(b))[0]
   const teacher=pick(all.filter(v=>male.test(v.name)))||pick(all.filter(v=>!female.test(v.name)))||pick([...all])
   const pa=pick(all.filter(v=>v!==teacher&&female.test(v.name)))||pick(all.filter(v=>v!==teacher))||teacher
-  return {teacher:teacher||null,pa:pa||null}
+  // The senior is a second woman where there is one.
+  const senior=pick(all.filter(v=>v!==teacher&&v!==pa&&female.test(v.name)))||pa
+  return {teacher:teacher||null,pa:pa||null,senior:senior||null}
  }
- // who: 'teacher' or 'pa'.
+ // who: 'teacher', 'pa' or 'senior'.
  function voice(text,{pitch,rate,who='pa'}){
   const synth=window.speechSynthesis
+  // The recording has no speech engine: it notes each line and voices them afterwards.
+  window.__speechLog?.push([window.__videoTime||0,text,who,pitch,rate])
   if(quick||!synth||typeof SpeechSynthesisUtterance==='undefined')return Promise.resolve()
   return new Promise(done=>{
    const u=new SpeechSynthesisUtterance(text),roles=cast()
@@ -57,7 +61,7 @@ export function createBroadcast({quick=false}={}){
   })
  }
  // Which voices the two speakers would get, for checking on a given machine.
- const voices=()=>{try{const r=cast();return {teacher:r.teacher?.name||null,pa:r.pa?.name||null}}catch{return {teacher:null,pa:null}}}
+ const voices=()=>{try{const r=cast();return {teacher:r.teacher?.name||null,pa:r.pa?.name||null,senior:r.senior?.name||null}}catch{return {teacher:null,pa:null,senior:null}}}
  // Shows the line, speaks it, and resolves when both the voice and a
  // reading-time floor have passed. A ceiling covers browsers whose speech
  // engine never reports the end.

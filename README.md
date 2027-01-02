@@ -15,7 +15,9 @@
 | 夜間場景 | 已完成 | 天空、霧色和環境光改為夜間配色，含星點與月光暈。 |
 | 跳躍 | 已完成 | 步行時按空白鍵起跳，落回目前地面或樓梯高度。鳥瞰和高處觀察點不跳。 |
 | 照片傳送門 | 原型 | 按 F 拍下眼前位置，走到別處按 E 把照片立在面前。照片裡是拍攝地點的即時畫面，走進去就回到拍攝點。一次只有一個入口。 |
-| 靈異校園逃脫 | 第一版可玩 | 晚自習醒來想回家，走到校門才發現門被鐵鍊鎖住。喪屍教官現身後，循著鎖上的牌子、操場公佈欄、三樓值星簿三條線索找到鑰匙箱，從西南角側門離開。操場、三樓走廊和側門通道各有一個教官，只看得到前方，在操場上跑步會被聽見。難度尚未調整，見[玩法規劃](knowledge/plan.md)。 |
+| 靈異校園逃脫《最後一次點名》 | 主線骨架可玩 | 晚自習醒來想回家，校門卻被鐵鍊鎖住，喪屍教官現身。躲進廁所後遇見 2008 年的學姊，替她找回畢業展的三件展品，她才說出側門鑰匙藏在教官室行事曆白板後面。教官室的門要輸入值星簿上的密碼。拿到鑰匙後三個教官全部出動，而且更快、看得更遠。印染、宴席、舞蹈三個關卡目前以「進教室拿展品」代替，之後逐一做成謎題。 |
+
+逃脫模式的學姊、霸凌、畢業展與靈異事件皆為虛構，教官亦為虛構角色，與真實人物和學校事件無關。
 
 在網址後加上 `?game=1`，或在電腦版左下角的按鍵提示點「開始逃脫」，會從開場進入逃脫模式。不加參數則是原本的自由漫遊。
 
@@ -40,7 +42,8 @@
 | 環顧 | 單指拖曳場景 | 方向鍵（左右轉、上下抬頭低頭）或滑鼠拖曳 |
 | 步行時看細節 | 雙指縮放 1–4 倍，點「重設縮放」復原 | 靠近想看的位置 |
 | 跳躍 | 尚無按鈕 | 空白鍵 |
-| 照片傳送門 | 尚無按鈕 | F 拍攝，E 放置，右鍵收回手上的照片 |
+| 照片傳送門（漫遊模式） | 尚無按鈕 | F 拍攝，E 放置，右鍵收回手上的照片 |
+| 互動（逃脫模式） | 點畫面下方的提示 | E 開門、查看、拿取；Tab 開啟線索紀錄；密碼鎖用數字鍵輸入，Esc 離開 |
 | 切換鳥瞰 | 點「鳥瞰」 | 按 M 或點「鳥瞰」 |
 | 鳥瞰平移與縮放 | 單指拖曳，雙指縮放 1–16 倍，也可同時平移 | 拖曳平移，滾輪縮放 |
 
@@ -78,7 +81,7 @@ npm test
 
 用 Chrome 開啟 `dist/index.html` 預覽。修改程式後用 `npm run build` 更新根目錄的 `campus.js`，要同步更新 `dist/` 則執行 `npm run build:pages`。測試涵蓋樓梯高度、碰撞、路線、廣場、跑道與模擬手機手勢，以及本 fork 的傳送門、跳躍、逃脫開場和逃脫流程（[tests/portal.cjs](tests/portal.cjs)、[tests/intro.cjs](tests/intro.cjs)、[tests/escape.cjs](tests/escape.cjs)）。開場測試用 `?game=1&quick` 略過語音並加速字幕。實景相似度仍需逐段對照影片。
 
-- [src/game/escape.js](src/game/escape.js) 定義逃脫的劇情流程、活動範圍、線索、鑰匙箱、側門和三個教官的巡查與追逐，教官的外觀在 [src/game/instructor.js](src/game/instructor.js)。`node scripts/record-playthrough.cjs --gpu` 可錄下機器人完整玩一遍的影片，需要 ffmpeg。
+- [src/game/escape.js](src/game/escape.js) 定義逃脫的劇情流程、任務旗標、活動範圍與封鎖處的障礙物、側門，以及三個教官的巡查、搜索與追逐。室內房間在 [src/game/rooms.js](src/game/rooms.js)（校園模型沒有室內，房間是另外蓋的灰盒，從走廊上的門進出），學姊在 [src/game/senior.js](src/game/senior.js)，密碼鍵盤和線索紀錄在 [src/game/panels.js](src/game/panels.js)，教官的外觀在 [src/game/instructor.js](src/game/instructor.js)。`node scripts/record-playthrough.cjs --gpu` 會錄下機器人從開始畫面玩到逃脫的影片（需要 ffmpeg）。影片裡廣播、教官和學姊的人聲，是錄完後用 Windows 內建的中文語音（[scripts/speak.ps1](scripts/speak.ps1)）離線唸出來再混進音軌的；在其他系統上錄，影片只會有音效。
 - [src/game/intro.js](src/game/intro.js) 是醒來的開場，[src/game/broadcast.js](src/game/broadcast.js) 負責字幕與朗讀，[src/game/sound.js](src/game/sound.js) 即時合成所有音效。傳送門、跳躍和遊戲模式的接線在 [src/main.js](src/main.js)。
 - [src/main.js](src/main.js) 整合場景和視角，[src/controls/gestures.js](src/controls/gestures.js) 處理觸控與鳥瞰。
 - [src/buildings/zhongxiao/west-stair.js](src/buildings/zhongxiao/west-stair.js) 和 [src/buildings/zhongxiao/white-passage.js](src/buildings/zhongxiao/white-passage.js) 定義西棟雙梯、平台與走廊。[data/campus.json](data/campus.json) 記錄校園配置。

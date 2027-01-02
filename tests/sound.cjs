@@ -15,7 +15,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   if(state!=='running'){console.log('Sound skipped: this browser has no audio output ('+state+')');return}
   const air=await peak(3000)
   assert.ok(air>.004,'night air is audible after the click: '+air)
-  for(const name of ['lock','chime','sting','paper','pickup','caught','escape']){
+  for(const name of ['lock','chime','sting','paper','pickup','caught','escape','door','unlock','deny','steps','jeer','rip','scare']){
    await p.evaluate(name=>window.__campus.sound.event(name),name)
    const level=await peak(700)
    assert.ok(level>.012,name+' is audible: '+level)

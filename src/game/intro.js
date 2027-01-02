@@ -5,6 +5,7 @@ const style=`
 #gameStart.waking{opacity:0;pointer-events:none}
 #gameStart h1{font:600 26px system-ui;letter-spacing:6px;margin:0 0 10px}
 #gameStart p{color:#9fbab3;margin:0 0 26px;line-height:1.7}
+#gameStart p.fine{margin:26px 0 0;font-size:12px;color:#6f8a83}
 #gameStart button{background:#c6efbc;color:#163d34;padding:12px 26px;font-size:16px;min-height:44px}
 #subtitle{padding:12px 18px;background:#050d0ce0;border-left:3px solid #c6efbc;border-radius:8px;font-size:16px;line-height:1.65;pointer-events:none}
 #subtitle:before{content:"廣播　";color:#c6efbc;font-size:12px;letter-spacing:2px}
@@ -26,7 +27,7 @@ export function runIntro(host,{quick=false,broadcast=createBroadcast({quick})}={
  document.head.append(Object.assign(document.createElement('style'),{textContent:style}))
  const start=document.createElement('div')
  start.id='gameStart'
- start.innerHTML='<div><h1>晚自習</h1><p>你在教室裡睡著了。<br>醒來時，整棟樓只剩下你一個人。</p><button id="gameBegin">睜開眼睛</button></div>'
+ start.innerHTML='<div><h1>晚自習</h1><p>你在教室裡睡著了。<br>醒來時，整棟樓只剩下你一個人。</p><button id="gameBegin">睜開眼睛</button><p class="fine">本遊戲的學姊、霸凌、畢業展與靈異事件皆為虛構，<br>教官亦為虛構角色，與真實人物、學校事件無關。</p></div>'
  document.body.append(start)
  document.body.classList.add('intro')
  const link=document.querySelector('#escape')

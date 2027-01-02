@@ -5,7 +5,8 @@ window.bot=(()=>{
  const step=.4
  // Breadth-first search over 0.4 m moves from the player's position.
  function route(goal){
-  const id=(d,a,u,v)=>d+'|'+a+'|'+Math.round(u/step)+'|'+Math.round(v/step)
+  // Cells are counted from where the walk starts, so a start on a cell edge cannot collide with its neighbour.
+  const ox=x,oz=z,id=(d,a,u,v)=>d+'|'+a+'|'+Math.round((u-ox)/step)+'|'+Math.round((v-oz)/step)
   const nodes=[[deck,active,x,z,-1]],seen=new Set([id(deck,active,x,z)])
   for(let head=0;head<nodes.length;head++){
    const [d0,a0,x0,z0]=nodes[head]
@@ -77,13 +78,14 @@ window.bot=(()=>{
   },
   // Walks a plan in the head, without moving the player, and returns where
   // it would be every 0.05 s as [deck,x,z]. A plan is a list of goals,
-  // seconds to stand still, and 'hold's: pauses whose length is decided
-  // later. `marks` are the indexes in the track where the holds fall.
+  // seconds to stand still, 'E' (press the action key) and 'hold's: pauses
+  // whose length is decided later. `marks` are the indexes in the track where the holds fall.
   preview(plan){
    const keep=[deck,active,x,z,yaw,pitch,keys,lookout,path,at,target,idle,careful],track=[],dt=.05
    let ok=true;const marks=[]
    for(const leg of plan){
     if(leg==='hold'){marks.push(track.length);continue}
+    if(leg==='E')continue
     if(typeof leg==='number'){for(let t=0;t<leg;t+=dt)track.push([deck,x,z]);continue}
     if(!this.go(leg)){ok=false;break}
     for(let t=0;ok&&!this.drive(dt);t+=dt){
@@ -95,6 +97,15 @@ window.bot=(()=>{
    }
    ;[deck,active,x,z,yaw,pitch,keys,lookout,path,at,target,idle,careful]=keep
    return ok?{track,marks}:null
+  },
+  // Inside a room: turn toward a spot and walk at it. True on arrival.
+  indoor(tx,tz,dt){
+   const at=escape.state.inside,far=Math.hypot(tx-at.x,tz-at.z)
+   if(far<.25){keys={};return true}
+   const want=Math.atan2(at.x-tx,at.z-tz),off=Math.abs(Math.atan2(Math.sin(want-yaw),Math.cos(want-yaw)))
+   yaw=turn(yaw,want,dt*3.4);pitch+=(-.12-pitch)*Math.min(1,dt*3)
+   keys=off<.5?{KeyW:true}:{}
+   return false
   },
   look(toYaw,toPitch,dt){yaw=turn(yaw,toYaw,dt*1.6);pitch+=(toPitch-pitch)*Math.min(1,dt*2.5)},
   state(){return {x,z,deck,yaw,pitch,locked,escape:JSON.parse(JSON.stringify(escape.state)),sealed:gateSealed}}
